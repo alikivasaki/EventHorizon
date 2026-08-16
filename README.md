@@ -1,2 +1,2 @@
 # more.com
-A project for Technologies of Web Applications (ΥΣ14) at University of Athens.
+A project for Software Engineer (ΥΣ14) at University of Athens.
