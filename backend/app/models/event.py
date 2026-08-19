@@ -1,9 +1,10 @@
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Float
+from .base import Base
 
 class Event(Base):
     __tablename__ = "events"
 
-    id = Column(Integer, primary_key = true)
+    id = Column(Integer, primary_key = True)
 
     title = Column(String(255))
     category = Column(String(50))
@@ -30,4 +31,4 @@ class Event(Base):
     status = Column(String(50))
     description = Column(String(255))
     
-    media =
+    # media =
