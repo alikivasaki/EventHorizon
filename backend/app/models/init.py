@@ -4,8 +4,12 @@
 ##############################################################
 
 from app.models.base import Base
-from app.models.event import Event
 from app.models.user import User
-# from app.models.category import Category
+from app.models.event import Event
+from app.models.category import Category
 from app.models.ticketType import TicketType
-# to be continued
+from app.models.ticket import Ticket
+from app.models.booking import Booking
+from app.models.views import Views
+
+# everything except Messaging System
