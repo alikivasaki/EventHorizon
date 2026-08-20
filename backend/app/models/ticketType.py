@@ -1,12 +1,18 @@
-from sqlalchemy import Column, String, Integer,  Float
+######################################################################
+#   COMPLETED
+#
+######################################################################
+from sqlalchemy import Column, String, Integer,  Float, ForeignKey
+import uuid
 from .base import Base
 
 class TicketType(Base):
     __tablename__ = "ticketTypes"
 
-    id = Column(Integer, primary_key = True)
+    ticketTypeID = Column(Integer, primary_key = True, default=lambda: str(uuid.uuid4()))
+    eventID = Column(Integer, ForeignKey("events.eventID"), default=lambda: str(uuid.uuid4()))
 
     name = Column(String(255))
     price = Column(Float)
-    quantity = Column(Integer)
+    quantity = Column(Integer)   #total capacity
     available = Column(Integer)
