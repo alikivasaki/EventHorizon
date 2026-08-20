@@ -13,7 +13,7 @@ class User(Base):
 
     #Declare the collumns (properties of users)
     ## Credentials
-    user_id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))    #UUID
+    userID = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))    #UUID
 
     username = Column(String(50), primary_key = True)   #username as primary key
     password = Column(String(50))

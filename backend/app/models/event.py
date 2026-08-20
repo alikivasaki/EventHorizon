@@ -1,3 +1,7 @@
+######################################################################
+#   COMPLETED
+#
+######################################################################
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Float
 import uuid
 from .base import Base
@@ -6,7 +10,7 @@ class Event(Base):
     __tablename__ = "events"
 
     eventID = Column(String(36), primary_key = True, default=lambda: str(uuid.uuid4()))
-    organizerID = Column(String(36), ForeignKey("users.user_id"), default=lambda: str(uuid.uuid4()))
+    organizerID = Column(String(36), ForeignKey("users.userID"), default=lambda: str(uuid.uuid4()))
     categoryID = Column(String(36), ForeignKey("categories.categoryID"), default=lambda: str(uuid.uuid4()))
     ticketTypes = Column(String(36), ForeignKey("ticketTypes.ticketTypeID"), default=lambda: str(uuid.uuid4()))
 
