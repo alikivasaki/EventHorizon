@@ -1,13 +1,16 @@
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Float
+import uuid
 from .base import Base
 
 class Event(Base):
     __tablename__ = "events"
 
-    id = Column(Integer, primary_key = True)
+    eventID = Column(Integer, primary_key = True, default=lambda: str(uuid.uuid4()))
+    organizerID = Column(String(50), ForeignKey("users.username"), default=lambda: str(uuid.uuid4()))
+    categoryID = Column(String(50), ForeignKey(""), default=lambda: str(uuid.uuid4()))
+    ticketTypes = Column(Integer, ForeignKey("ticketTypes.ticketTypeID"), default=lambda: str(uuid.uuid4()))
 
     title = Column(String(255))
-    category = Column(String(50))
     eventType = Column(String(50))
     venue = Column(String(50))
     address = Column(String(50))
@@ -21,12 +24,6 @@ class Event(Base):
     startDateTime = Column(DateTime)
     endDateTime = Column(DateTime)
     capacity = Column(Integer)
-    
-    ticketTypes = Column(Integer, ForeignKey("ticketTypes.id"))
-
-    # bookings = (μπορεί να προκύπτει από αναζήτηση σε πάνω επίπεδο)
-
-    organizer = Column(String(50), ForeignKey("users.username"))
 
     status = Column(String(50))
     description = Column(String(255))
