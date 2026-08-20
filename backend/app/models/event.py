@@ -5,10 +5,10 @@ from .base import Base
 class Event(Base):
     __tablename__ = "events"
 
-    eventID = Column(Integer, primary_key = True, default=lambda: str(uuid.uuid4()))
-    organizerID = Column(String(50), ForeignKey("users.username"), default=lambda: str(uuid.uuid4()))
-    categoryID = Column(String(50), ForeignKey(""), default=lambda: str(uuid.uuid4()))
-    ticketTypes = Column(Integer, ForeignKey("ticketTypes.ticketTypeID"), default=lambda: str(uuid.uuid4()))
+    eventID = Column(String(36), primary_key = True, default=lambda: str(uuid.uuid4()))
+    organizerID = Column(String(36), ForeignKey("users.user_id"), default=lambda: str(uuid.uuid4()))
+    categoryID = Column(String(36), ForeignKey("categories.categoryID"), default=lambda: str(uuid.uuid4()))
+    ticketTypes = Column(String(36), ForeignKey("ticketTypes.ticketTypeID"), default=lambda: str(uuid.uuid4()))
 
     title = Column(String(255))
     eventType = Column(String(50))
