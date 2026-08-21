@@ -35,6 +35,6 @@ class User(Base):
 
     # Statuses
     role = Column(String(20))    #admin/organizer/participant
-    onBoarding_status = Column(Boolean)   #registration status
+    onBoarding_status = Column(String(20))   #registration status
     
 
