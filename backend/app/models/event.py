@@ -11,8 +11,8 @@ class Event(Base):
 
     eventID = Column(String(36), primary_key = True, default=lambda: str(uuid.uuid4()))
     organizerID = Column(String(36), ForeignKey("users.userID"), default=lambda: str(uuid.uuid4()))
-    categoryID = Column(String(36), ForeignKey("categories.categoryID"), default=lambda: str(uuid.uuid4()))
-    ticketTypes = Column(String(36), ForeignKey("ticketTypes.ticketTypeID"), default=lambda: str(uuid.uuid4()))
+    #categoryID = Column(String(36), ForeignKey("categories.categoryID"), default=lambda: str(uuid.uuid4()))
+    #ticketTypes = Column(String(36), ForeignKey("ticketTypes.ticketTypeID"), default=lambda: str(uuid.uuid4()))
 
     title = Column(String(255))
     eventType = Column(String(50))
