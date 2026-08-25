@@ -2,7 +2,7 @@
 #   Messaging System (COMPLETED)
 #
 ######################################################################
-from sqlalchemy import Column, String, Boolean, Enum, Integer, Float, Text, Datetime, ForeignKey
+from sqlalchemy import Column, String, Boolean, Enum, Integer, Float, Text, DateTime, ForeignKey
 import uuid
 from app.models.base import Base
 
@@ -14,5 +14,5 @@ class Message(Base):
     from_userID = Column(String(36), ForeignKey("users.userID"))   #sender
     to_userID = Column(String(36), ForeignKey("users.userID"))    #receiver
     text = Column(Text)
-    sentAt = Column(Datetime)
+    sentAt = Column(DateTime)
     isRead = Column(Boolean)

@@ -1,7 +1,7 @@
 # ENDPOINTS
 from fastapi import FastAPI  
 from fastapi.responses import PlainTextResponse 
-from app.models import init  
+from app.models import __init__ 
 
 app = FastAPI()
 
