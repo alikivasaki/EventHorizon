@@ -34,7 +34,7 @@ class User(Base):
     vat = Column(String(20))   #αφμ
 
     # Statuses
-    role = Column(String(20))    #admin/organizer/participant
+    isAdmin = Column(Boolean)   
     onBoarding_status = Column(String(20))   #registration status
     
 
