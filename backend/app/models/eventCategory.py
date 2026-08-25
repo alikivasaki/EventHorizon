@@ -7,5 +7,5 @@ import uuid
 class EventCategory(Base):
     __tablename__ = "eventCategories"
 
-    event_id = Column(String(36), ForeignKey("events.eventID"), primary_key=True)
-    category_id = Column(String(36), ForeignKey("categories.categoryID"), primary_key=True)
+    eventID = Column(String(36), ForeignKey("events.eventID"), primary_key=True)
+    categoryID = Column(String(36), ForeignKey("categories.categoryID"), primary_key=True)

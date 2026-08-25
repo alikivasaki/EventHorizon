@@ -12,5 +12,5 @@ from app.models.ticketType import TicketType
 from app.models.ticket import Ticket
 from app.models.booking import Booking
 from app.models.views import Views
+from app.models.messages import Message
 
-# everything except Messaging System
