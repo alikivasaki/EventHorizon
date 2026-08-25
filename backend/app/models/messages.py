@@ -2,7 +2,7 @@
 #   Messaging System (COMPLETED)
 #
 ######################################################################
-from sqlalchemy import Column, String, Boolean, Enum, Integer, Float, Text, Datetime
+from sqlalchemy import Column, String, Boolean, Enum, Integer, Float, Text, Datetime, ForeignKey
 import uuid
 from app.models.base import Base
 
