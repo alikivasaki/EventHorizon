@@ -13,7 +13,7 @@ from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
-from database import SessionLocal  # άσε το όπως το έχεις ήδη ορίσει (engine/session setup)
+from core.database import SessionLocal  # άσε το όπως το έχεις ήδη ορίσει (engine/session setup)
 from models import User, Event      # τα SQLAlchemy models σου
 
 # ---------------------------------------------------------------------------
