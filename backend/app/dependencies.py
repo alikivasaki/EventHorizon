@@ -13,7 +13,7 @@ from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
-from core.database import SessionLocal  # άσε το όπως το έχεις ήδη ορίσει (engine/session setup)
+from core.database import SessionLocal 
 from models import User, Event      # τα SQLAlchemy models σου
 
 # ---------------------------------------------------------------------------
@@ -106,7 +106,7 @@ def get_current_user_optional(
 # JWT + admin (endpoints με Auth = "JWT+admin")
 # ---------------------------------------------------------------------------
 def require_admin(current_user: User = Depends(get_current_user)) -> User:
-    if current_user.role != "admin":
+    if not current_user.isAdmin:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin only",
