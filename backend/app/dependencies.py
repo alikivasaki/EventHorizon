@@ -14,16 +14,11 @@ from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
 from core.database import SessionLocal 
-from models import User, Event      # τα SQLAlchemy models σου
+from models import User, Event      # SQLAlchemy models
 
-# ---------------------------------------------------------------------------
-# Config
-# ---------------------------------------------------------------------------
-SECRET_KEY = os.environ["JWT_SECRET_KEY"]  # ΠΟΤΕ hardcoded — βάλτο σε .env
-ALGORITHM = "HS256"
-
-# tokenUrl δείχνει στο login endpoint σου (μόνο για το OpenAPI docs / Swagger "Authorize")
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login", auto_error=False)
+# Configuration + Security files
+from ..app.core.config import oauth2_scheme
+from ..app.core.security import _decode_token
 
 
 # ---------------------------------------------------------------------------
@@ -37,36 +32,22 @@ def get_db():
         db.close()
 
 
-# ---------------------------------------------------------------------------
-# Αποκωδικοποίηση JWT (κοινό helper, δεν είναι dependency από μόνο του)
-# ---------------------------------------------------------------------------
-def _decode_token(token: str) -> dict:
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-    except JWTError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired token",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    return payload
-
 
 # ---------------------------------------------------------------------------
-# JWT — υποχρεωτικό (endpoints με Auth = "JWT")
+# JWT πάντα (endpoints με Auth = "JWT")
 # ---------------------------------------------------------------------------
 def get_current_user(
-    token: str = Depends(oauth2_scheme),
-    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme),   #retrieve token
+    db: Session = Depends(get_db),    #create session στην db 
 ) -> User:
-    if token is None:
+    if token is None:   #αν δεν βρέθηκε token
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
+            status_code=status.HTTP_401_UNAUTHORIZED,     #HTTP Response Code
             detail="Not authenticated",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    payload = _decode_token(token)
+    payload = _decode_token(token)     #decode -> database lookup -> permission checks (admin|organizer|user)
     user_id: Optional[str] = payload.get("sub")
     if user_id is None:
         raise HTTPException(status_code=401, detail="Invalid token payload")
@@ -118,11 +99,11 @@ def require_admin(current_user: User = Depends(get_current_user)) -> User:
 # JWT + ownership πάνω σε event (endpoints με Auth = "JWT+own")
 # ---------------------------------------------------------------------------
 def get_owned_event(
-    event_id: str,
+    eventID: str,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Event:
-    event = db.query(Event).filter(Event.eventID == event_id).first()
+    event = db.query(Event).filter(Event.eventID == eventID).first()
     if event is None:
         raise HTTPException(status_code=404, detail="Event not found")
     if event.organizerID != current_user.userID:
