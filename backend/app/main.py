@@ -5,6 +5,9 @@ from app.models import __init__
 
 app = FastAPI()
 
+# app.include_router(auth.router, prefix="/auth", tags=["auth"]) - to be filled after auth.py creation
+
+
 #endpoint
 @app.get("/health", response_class=PlainTextResponse)
 async def health():

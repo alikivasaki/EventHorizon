@@ -16,10 +16,13 @@ from sqlalchemy.orm import Session
 from core.database import SessionLocal 
 from models import User, Event      # SQLAlchemy models
 
+
 # Configuration + Security files
-from ..app.core.config import oauth2_scheme
 from ..app.core.security import _decode_token
 
+
+# tokenUrl δείχνει στο login endpoint σου (μόνο για το OpenAPI docs / Swagger "Authorize")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login", auto_error=False)
 
 # ---------------------------------------------------------------------------
 # Database session
