@@ -19,11 +19,10 @@ engine = create_engine(DATABASE_URL, echo=True)  #τυπώνει τα SQL querie
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)    #setup δημιουργού sessions (Session Maker)
 
 
-
-# ΓΙΑ ΤΑ ROUTES
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db  #session->route->κλείσιμο
-    finally:
-        db.close()
+# # ΓΙΑ ΤΑ ROUTES (already στο dependencies - πρέπει να το δω ποιο θα κρατήσω, ίσως αυτό)
+# def get_db():
+#     db = SessionLocal()
+#     try:
+#         yield db  #session->route->κλείσιμο
+#     finally:
+#         db.close()

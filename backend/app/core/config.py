@@ -1,12 +1,27 @@
 import os
 from fastapi.security import OAuth2PasswordBearer
+from pydantic import BaseSettings, SettingsConfigDict
+from pathlib import Path
+
+# Απόλυτο path προς το .env, ανεξάρτητα από το πού τρέχεις το uvicorn.
+# core/config.py -> core/ -> project root -> .env
+BASE_DIR = Path(__file__).resolve().parent.parent   #ΠΡΟΣΟΧΗ: Αυτό μπορεί να θέλει φτιάξιμο
+ENV_PATH = BASE_DIR / ".env"
 
 
 # ---------------------------------------------------------------------------
-# Config
+# Config (Γενικά envirenment πράγματα που δεν μας πειράζει να είναι γνωστά)
 # ---------------------------------------------------------------------------
-SECRET_KEY = os.environ["JWT_SECRET_KEY"]  # ΠΟΤΕ hardcoded — βάλτο σε .env
-ALGORITHM = "HS256"
+class JWTSettings(BaseSettings):
+    Secret_KEY: str    # SECRET_KEY = os.environ["JWT_SECRET_KEY"] από .env
+    ALGORITHM: str = "HS256"  
+    ACCESS_TOKEN_EXPIRE_HOURS: int = 24
+    DATABASE_URL: str    #από .env
 
-# tokenUrl δείχνει στο login endpoint σου (μόνο για το OpenAPI docs / Swagger "Authorize")
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login", auto_error=False)
+    from_env = SettingsConfigDict(env_file=ENV_PATH, env_file_encoding="utf-8")
+
+
+settings = JWTSettings()
+
+
+
