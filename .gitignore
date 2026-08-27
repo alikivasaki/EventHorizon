@@ -1,5 +1,14 @@
-venv/
+# Backend Virtual Environment
+env/
 __pycache__/
 *.pyc
 .env
-requirements.txt
+
+versions/
+seed.py
+
+# Other files (project workflow)
+*.txt
+
+# DEBUGGING
+*/test.py
