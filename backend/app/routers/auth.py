@@ -1,7 +1,11 @@
 """
     (Θα κοιτάξω μετέπειτα τι γίνεται με τα imports)
     Χρειάζεται κάθε Request το αντίστοιχο Response (1-1)
-    
+
+    ΓΕΝΙΚΟΣ ΣΚΕΛΕΤΟΣ:
+    - Requests
+    - Responses
+    - Routes (?)
 """
 
 from datetime import datetime, timedelta
@@ -14,15 +18,19 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
  
 from ..dependencies import get_db, SECRET_KEY, ALGORITHM
+from ..core.security import hash_password   #for the password hashing
 from ..general_classes import GeoLocation
-from ..models.user import User   #ίσως να μπορούσε εδώ να μπει και το init (?)
+from ..models.user import User   
 
 
-############################################################
-#
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+
+#-----------------------------------------------------------
 #   Κλάσεις (Requests και Reponses)
-#
-############################################################
+#-----------------------------------------------------------
+
 # 1. Request για την Εγγραφή Νέου Χρήστη (Η φόρμα όπως θα είναι και στο frontend)
 class RegisterRequest(BaseModel):
     # Credentials 
@@ -57,7 +65,7 @@ class LoginRequest(BaseModel):
 
 # 3. Register (Response)
 class RegisterResponse(BaseModel):
-    username: str
+    userID: str
     message: str = "Registration submitted, pending Admin approval"
 
 
@@ -69,8 +77,61 @@ class TokenResponse(BaseModel):
 
 
 
+
+#--------------------------------------------
+#   Endpoints: /auth (prefix)
+#--------------------------------------------
+@router.post(path="/register", response_model=RegisterResponse, status_code=status.HTTP_201_CREATED)
+def register(body: RegisterRequest, db: Session = Depends(get_db)):
+    # 1. ΑΚΡΑΙΕΣ ΠΕΡΙΠΤΩΣΕΙΣ (Ίδιο username ή ίδιο email (addition))
+    if db.query(User).filter(User.username == body.username).first():   #query από τους Users, με κριτήριο User.username == bodyOfRequest.name
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Username already taken")
+    if db.query(User).filter(User.email == body.email).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already in use")
+
+    # 2. Δημιουργία νέου χρήστη
+    # (μετατροπή geolocation σε (Latitude, Longtitude) για εισαγωγή στην βάση)
+    if body.geolocation is None:
+        new_latitude = None
+        new_longtitude = None
+    else:
+        new_latitude = body.geolocation.latitude
+        new_longtitude = body.geolocation.longtitude
+
+    newUser = User(
+        userID =str(uuid4()),
+
+        # Credentials
+        username = body.username,
+        hashed_password = hash_password(body.password),  
+
+        # Ταυτότητα χρήστη
+        name = body.name,
+        surname = body.surname,
+        vat = body.vat,
+
+        # Επικοινωνία 
+        email = body.email,
+        phone = body.phone,
+
+        # Τοποθεσία
+        city = body.city,
+        country = body.country,
+        address = body.address,
+        latitude = new_latitude,
+        longtitude = new_longtitude,
+
+        # Διαδικαστικά λογαριασμού
+        onBoarding_status = False,   #απαιτείται έγκριση διαχειριστή
+        isAdmin = False    #είναι απλός χρήστης
+    )
+
+    # 3. Εισαγωγή στην Βάση Δεδομένων
+    db.add(newUser)
+    db.commit()
+    db.refresh(newUser)
+
+    return RegisterResponse(username = newUser.userID)
+
+
     
-
-
-
-
