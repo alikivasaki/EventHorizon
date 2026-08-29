@@ -18,7 +18,7 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
  
 from ..dependencies import get_db, SECRET_KEY, ALGORITHM
-from ..core.security import hash_password   #for the password hashing
+from ..core.security import hash_password, verify_password, create_access_token
 from ..general_classes import GeoLocation
 from ..models.user import User   
 
@@ -57,10 +57,10 @@ class RegisterRequest(BaseModel):
     # 2. Όσα έχουν None = None είναι προαιρετικά πεδία
 
 
-# 2. Login (REQUEST)
-class LoginRequest(BaseModel):
-    username: str
-    password: str
+# # 2. Login (REQUEST) - ΠΕΡΙΤΤΟ ΓΙΑΤΙ ΧΡΗΣΙΜΟΠΟΙΕΙΤΑΙ ΑΠΟ ΤΟ fastapi.security ΤΟ OAuth2PasswordBearer
+# class LoginRequest(BaseModel):
+#     username: str
+#     password: str
 
 
 # 3. Register (Response)
@@ -81,6 +81,7 @@ class TokenResponse(BaseModel):
 #--------------------------------------------
 #   Endpoints: /auth (prefix)
 #--------------------------------------------
+# A. POST /auth/register
 @router.post(path="/register", response_model=RegisterResponse, status_code=status.HTTP_201_CREATED)
 def register(body: RegisterRequest, db: Session = Depends(get_db)):
     # 1. ΑΚΡΑΙΕΣ ΠΕΡΙΠΤΩΣΕΙΣ (Ίδιο username ή ίδιο email (addition))
@@ -133,5 +134,32 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
 
     return RegisterResponse(username = newUser.userID)
 
+
+
+# B. POST /auth/login
+# Σημείωση: Ο χρήστης κάνει login με Username:Password
+@router.post(path="/login", response_model=TokenResponse)
+def login(formData: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db))    #OAuth2PasswordRequestForm από dependencies
+    # 1. Ερώτημα στην Βάση Δεδομένων για τον συγκεκριμένο χρήστη της φόρμας του login
+    user = db.query(User).filter(User.username == formData.username).first()    #username λόγω σημείωσης
+
+    # 2. ΑΚΡΑΙΕΣ ΠΕΡΙΠΤΩΣΕΙΣ
+    # Για περισσότερη ασφάλεια το μήνυμα του ελέγχου σωστού username και password αφορά και τα 2 μαζί (όχι σκέτο Λάθος Κωδικός) 
+    if user is None or not verify_password(formData.password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid username or password",
+            headers={"WWW-Authenticate": "Bearer"}   #για το OAuth2PasswordBearer
+        )
+
+    if not user.onBoarding_status:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account pending Admin approval"
+        )
+
+    # 3. Αν όλα πήγαν καλά (σωστά credentials + onBoarding_status == True)
+    token = create_access_token(user.userID)   #δημιουργία JWT token
+    return TokenResponse(accessToken= token)
 
     
