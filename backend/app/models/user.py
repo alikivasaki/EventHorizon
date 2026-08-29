@@ -29,7 +29,7 @@ class User(Base):
     country = Column(String(50))
     #GEOLOCATION
     latitude = Column(Float)
-    longitude = Column(Float)
+    longtitude = Column(Float)
 
     vat = Column(String(20))   #αφμ
 
