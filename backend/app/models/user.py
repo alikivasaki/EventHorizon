@@ -16,7 +16,7 @@ class User(Base):
     userID = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))    #UUID
 
     username = Column(String(50))
-    hashed_password = Column(String(50))
+    hashed_password = Column(String(255))
     
     name = Column(String(50))
     surname = Column(String(50))

@@ -4,16 +4,16 @@ from passlib.context import CryptContext
 
 from datetime import datetime, timedelta, time
 
-from config import SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_HOURS
+from .config import settings
 
 
 # ---------------------------------------------------------------------------
 # 1. Token creation (αντίστροφο του _decode_token)
 # ---------------------------------------------------------------------------
 def create_access_token(userID: str) -> str:
-    expire = datetime.now() + timedelta(hours=ACCESS_TOKEN_EXPIRE_HOURS)  #current time + time frame until token expired
+    expire = datetime.now() + timedelta(hours= settings.ACCESS_TOKEN_EXPIRE_HOURS)  #current time + time frame until token expired
     payload = {"sub":userID, "exp": expire}   #subject: for who is reffering | expire
-    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)    #κρυπτογράφηση
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)    #κρυπτογράφηση
 
 
 
@@ -22,7 +22,7 @@ def create_access_token(userID: str) -> str:
 # ---------------------------------------------------------------------------
 def _decode_token(token: str) -> dict:
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])   #αποκρυπτογράφηση (μπορεί να βγάλει error αν token-expired)
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])   #αποκρυπτογράφηση (μπορεί να βγάλει error αν token-expired)
     except JWTError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

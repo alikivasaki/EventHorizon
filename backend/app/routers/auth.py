@@ -5,7 +5,7 @@
     ΓΕΝΙΚΟΣ ΣΚΕΛΕΤΟΣ:
     - Requests
     - Responses
-    - Routes (?)
+    - Endpoints (Register, Login etc)
 """
 
 from datetime import datetime, timedelta
@@ -17,7 +17,7 @@ from jose import jwt
 from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
  
-from ..dependencies import get_db, SECRET_KEY, ALGORITHM
+from ..dependencies import get_db
 from ..core.security import hash_password, verify_password, create_access_token
 from ..general_classes import GeoLocation
 from ..models.user import User   
@@ -30,7 +30,6 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 #-----------------------------------------------------------
 #   Κλάσεις (Requests και Reponses)
 #-----------------------------------------------------------
-
 # 1. Request για την Εγγραφή Νέου Χρήστη (Η φόρμα όπως θα είναι και στο frontend)
 class RegisterRequest(BaseModel):
     # Credentials 
@@ -139,7 +138,7 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
 # B. POST /auth/login
 # Σημείωση: Ο χρήστης κάνει login με Username:Password
 @router.post(path="/login", response_model=TokenResponse)
-def login(formData: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db))    #OAuth2PasswordRequestForm από dependencies
+def login(formData: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):    #OAuth2PasswordRequestForm από dependencies
     # 1. Ερώτημα στην Βάση Δεδομένων για τον συγκεκριμένο χρήστη της φόρμας του login
     user = db.query(User).filter(User.username == formData.username).first()    #username λόγω σημείωσης
 

@@ -13,12 +13,12 @@ from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
-from core.database import SessionLocal 
-from models import User, Event      # SQLAlchemy models
+from .core.database import SessionLocal 
+from .models import User, Event      # SQLAlchemy models
 
 
 # Configuration + Security files
-from ..app.core.security import _decode_token
+from .core.security import _decode_token
 
 
 # tokenUrl δείχνει στο login endpoint σου (μόνο για το OpenAPI docs / Swagger "Authorize")
