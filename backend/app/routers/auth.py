@@ -131,7 +131,7 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(newUser)
 
-    return RegisterResponse(username = newUser.userID)
+    return RegisterResponse(userID = newUser.userID)
 
 
 
