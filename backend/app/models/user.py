@@ -24,7 +24,7 @@ class User(Base):
 
     # Contact
     email = Column(String(50))
-    phone = Column(String(20))   #maybe this would be better if String (+30 6969696969), για να πιάνει και χώρες όπως +391 κτλ
+    phone = Column(String(20))   #πχ +391 ............
 
     # User Location
     address = Column(String(100))

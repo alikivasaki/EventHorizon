@@ -42,7 +42,7 @@ class RegisterRequest(BaseModel):
 
     # Επικοινωνία
     email: EmailStr
-    phone: str   
+    phone: str | None = None  # σκέφτομαι ότι εφόσον έχω το mail, να μπει προαιρετικό. Εκτός κι αν επιλέξουμε 2FAuth
 
     # Τοποθεσία
     city: str
