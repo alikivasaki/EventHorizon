@@ -5,7 +5,7 @@ from pathlib import Path
 
 # Απόλυτο path προς το .env, ανεξάρτητα από το πού τρέχεις το uvicorn.
 # core/config.py -> core/ -> project root -> .env
-BASE_DIR = Path(__file__).resolve().parent.parent   #ΠΡΟΣΟΧΗ: Αυτό μπορεί να θέλει φτιάξιμο
+BASE_DIR = Path(__file__).resolve().parent.parent.parent   #ΠΡΟΣΟΧΗ: Αυτό μπορεί να θέλει φτιάξιμο
 ENV_PATH = BASE_DIR / ".env"
 
 
