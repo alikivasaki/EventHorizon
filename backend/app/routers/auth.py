@@ -69,8 +69,8 @@ class RegisterResponse(BaseModel):
 
 # 4. Login (Response)
 class TokenResponse(BaseModel):
-    accessToken: str   #δημιουργείται μέσω security.py -> create_access_token (encoded)
-    tokenType: str = "bearer"
+    access_token: str   #δημιουργείται μέσω security.py -> create_access_token (encoded)
+    token_type: str = "bearer"
 
 
 
@@ -158,6 +158,6 @@ def login(formData: OAuth2PasswordRequestForm = Depends(), db: Session = Depends
 
     # 3. Αν όλα πήγαν καλά (σωστά credentials + onBoarding_status == True)
     token = create_access_token(user.userID)   #δημιουργία JWT token
-    return TokenResponse(accessToken= token)
+    return TokenResponse(access_token= token)
 
     
