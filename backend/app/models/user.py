@@ -40,6 +40,6 @@ class User(Base):
 
     # Account Statuses
     isAdmin = Column(Boolean)   
-    onBoarding_status = Column(String(20))   #registration status
+    onBoarding_status = Column(String(20), default="PENDING")   #registration status
     
 
