@@ -6,11 +6,13 @@ from fastapi.security import OAuth2PasswordRequestForm
 from jose import jwt
 from pydantic import BaseModel, EmailStr, ConfigDict
 from sqlalchemy.orm import Session, query
+from uuid import uuid4
  
 from ..dependencies import get_db, require_admin, User
 from ..general_classes import GeoLocation
 
 from ..models.user import User
+from ..models.category import Category
 
 router = APIRouter(prefix="/admin", tags=["admin"])   #δίνει το prefix στα endpoints
 
@@ -22,6 +24,12 @@ router = APIRouter(prefix="/admin", tags=["admin"])   #δίνει το prefix σ
 # Ο admin πρέπει να κάνει την ενέργεια απόρριψης/αποδοχής, άρα χρειάζεται αυτό το αίτημα
 class ManageOnBoardingStatus_Request(BaseModel):
     approved: bool    #εγκρίθηκε/απορρίφθηκε
+
+
+
+# POST /admin/newCategory REQUEST
+class NewCategory(BaseModel):
+    name: str
 
 
 
@@ -63,6 +71,21 @@ class AllUsersResponse(BaseModel):
 class OnBoardingStatus_Response(BaseModel):
     userID: str
     onBoarding_status: str
+
+
+
+
+
+# POST /admin/newCategory RESPONSE
+class NewCategory_Response(BaseModel):
+    categoryID: str
+    name: str
+    message: str="Successful category creation"    #ίσως είναι περιττό, φαίνεται από το HTTP request
+
+
+
+
+
 
 #--------------------------------------------
 #   Endpoints: /admin (prefix)
@@ -162,3 +185,52 @@ def edit_onBoarding_status(
 
 # Θα μπει ξεχωριστό endpoint για onBoarding_status = pending
 # απλά για φίλτρα να δω αν θα βολέψει, αλλά βασικά ίσως με βόλευε να ήταν /admin/users/admins
+
+
+
+# ΔΗΜΙΟΥΡΓΊΑ ΝΕΑΣ ΚΑΤΗΓΟΡΙΑΣ (Δυνατότητα)
+# POST /admin/newCategory
+@router.post(path="/newCategory", response_model=NewCategory_Response, status_code=status.HTTP_201_CREATED)
+def newCategory(
+    body: NewCategory,    #Request HTTP body 
+    admin: User = Depends(require_admin),   #only admin permission,
+    db: Session = Depends(get_db)
+):
+    # Ακραία Περίπτωση
+    # a. Δεν δόθηκε όνομα
+    if not body.name.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,  
+            detail="Category name is required"
+        )
+
+    # b. Η κατηγορία υπάρχει ήδη
+    existing = db.query(Category).filter(Category.name == body.name).first()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Category already exists"
+        )
+
+
+    # 1. Δημιουργία categoryID
+    thiscategoryID = str(uuid4())    #create categoryID 
+
+    # 2. Εισαγωγή στην βάση δεδομένων 
+    newCategory = Category(
+        categoryID = thiscategoryID,
+        name = body.name
+    )
+
+    db.add(newCategory)
+    db.commit()
+    db.refresh(newCategory)
+
+
+    # 3. Επιστροφύ όλου του Response
+    return NewCategory_Response(
+        categoryID = newCategory.categoryID,
+        name = newCategory.name
+    )
+
+    
