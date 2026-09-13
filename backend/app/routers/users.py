@@ -60,7 +60,7 @@ def myProfile(
     #TODO έλεγχος για το ποιος το ζητάει (να μην είναι εξωτερικός και σκάσει με 500)
     # δεν ξέρω κι αν είναι απαραίτητο εφόσον παίρνεται από τον current_user
 
-    # 0. Τα στοιχεία του χρήστη έχουν παρθεί από το current_user μέσω του token του
+    # 0. Τα στοιχεία του χρήστη έχουν παρθεί από το current_user (token bearer, εφόσον το token είναι αντιστοιχισμένο στο userID, δεν θα μπορεί να το πάρει κάποιος άλλος)
     # 1. Μετατροπή (latitude, longtitude) -> Geolocation
     geo = GeoLocation(
         latitude= current_user.latitude,
