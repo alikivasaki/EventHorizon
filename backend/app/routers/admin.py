@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, query
 from uuid import uuid4
  
 from ..dependencies import get_db, require_admin, User
-from ..general_classes import GeoLocation
+from ..general_classes import GeoLocation, UserPublic, UserPublicDetailed
 
 from ..models.user import User
 from ..models.category import Category
@@ -36,35 +36,12 @@ class NewCategory(BaseModel):
 #--------------------------------------------
 #   Response Models
 #--------------------------------------------
-# Helper Class για Response Model : Για τα GET /admin/users 
-#
-# Στόχος των UserPublic + UserPublicDetail είναι να μην κάνουν expose ευαίσθητες πληροφορίες (πχ hashed_password)
-# Στο UserPublic μπαίνουν οι πολύ στοιχείωδεις πληροφορίες
-class UserPublic(BaseModel):
-    model_config = ConfigDict(from_attributes=True)   #behaves like SQLAlchemy User model
-
-    userID: str
-    username: str
-    email: EmailStr
-    onBoarding_status: str
-
-
-# RESPONSE MODEL: GET /admin/user/{userID} 
-# Οι λεπτομερείς πληροφορίες για τον χρήστη που δεν περιλαμβάνει το UserPublic
-class UserPublicDetailed(UserPublic):
-    city: str
-    country: str
-    vat: str | None = None
-    phone: str | None = None 
-    address: str | None = None 
-    geolocation: GeoLocation | None = None
-
-
-# RESPONSE MODEL: GET /admin/users
+# GET /admin/users RESPONSE
 # Λίστα όλων των Users (με metadata)
 class AllUsersResponse(BaseModel):
     all_users: list[UserPublic]
     total: int
+
 
 
 # RESPONSE MODEL: ΓΙΑ ΤΟ PATCH /users/{userID}/onBoarding_status
@@ -74,14 +51,11 @@ class OnBoardingStatus_Response(BaseModel):
 
 
 
-
-
 # POST /admin/newCategory RESPONSE
 class NewCategory_Response(BaseModel):
     categoryID: str
     name: str
     message: str="Successful category creation"    #ίσως είναι περιττό, φαίνεται από το HTTP request
-
 
 
 
@@ -151,7 +125,7 @@ def userDetails(
 # PATCH /admin/users/{userID}/onBoarding_status
 # Approve/Reject onBoarding of a user
 # Πρέπει να παίρνει τον συγκεκριμένο user
-@router.patch(path="/users/{userID}/onBoarding_status", response_model= OnBoardingStatus_Response, status_code=status.HTTP_200_OK)
+@router.patch(path="/users/{userID}/onBoarding-status", response_model= OnBoardingStatus_Response, status_code=status.HTTP_200_OK)
 def edit_onBoarding_status(
         userID: str, 
         body: ManageOnBoardingStatus_Request,
@@ -190,7 +164,7 @@ def edit_onBoarding_status(
 
 # ΔΗΜΙΟΥΡΓΊΑ ΝΕΑΣ ΚΑΤΗΓΟΡΙΑΣ (Δυνατότητα)
 # POST /admin/newCategory
-@router.post(path="/newCategory", response_model=NewCategory_Response, status_code=status.HTTP_201_CREATED)
+@router.post(path="/new-category", response_model=NewCategory_Response, status_code=status.HTTP_201_CREATED)
 def newCategory(
     body: NewCategory,    #Request HTTP body 
     admin: User = Depends(require_admin),   #only admin permission,
