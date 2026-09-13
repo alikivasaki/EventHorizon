@@ -11,8 +11,10 @@ from ..models.event import Event
 from ..models.user import User
 from ..models.ticketType import TicketType
 from ..models.category import Category
+from ..models.eventCategory import EventCategory
 from ..models.views import Views
 from ..models.booking import Booking
+from ..models.messages import Message
 
 
 router = APIRouter(prefix="/events", tags=["events"])
@@ -22,6 +24,20 @@ STATUS_DRAFT = "DRAFT"
 STATUS_PUBLISHED = "PUBLISHED"
 STATUS_CANCELLED = "CANCELLED"
 
+
+# Ελέγχει ότι όλα τα categoryIDs που έστειλε ο client υπάρχουν όντως
+# στο κοινό dropdown πριν κάνουμε insert στο EventCategory.
+def _validate_category_ids(category_ids: List[str], db: Session) -> None:
+    found = db.query(Category.categoryID).filter(Category.categoryID.in_(category_ids)).all()
+    found_ids = {row[0] for row in found}
+    missing = set(category_ids) - found_ids
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unknown categoryID(s): {sorted(missing)}",
+        )
+
+# Δεδομένα που αναμένονται κατά τη δημιουργία ενός event.
 class EventCreate(BaseModel):
     title: str
     eventType: Optional[str] = None
@@ -35,9 +51,10 @@ class EventCreate(BaseModel):
     endDateTime: datetime
     capacity: Optional[int] = None
     description: Optional[str] = None
-    categories: List[str] = []
+    categoryIDs: List[str] = []
 
-# Διαφορλα με το Create, όλα τα πεδία είναι optional
+# Δεδομένα που αναμένονται κατά την ενημέρωση ενός συμβάντος
+# Κάθε πεδίο είναι προαιρετικό.
 class EventUpdate(BaseModel):
     title: Optional[str] = None
     eventType: Optional[str] = None
@@ -51,11 +68,13 @@ class EventUpdate(BaseModel):
     endDateTime: Optional[datetime] = None
     capacity: Optional[int] = None
     description: Optional[str] = None
-    categories: Optional[List[str]] = None
+    categoryIDs: Optional[List[str]] = None
     # None -> δεν στάλθηκε, μην αγγίξεις τα categories
     # [] -> στάλθηκε κενή λίστα, σβήσε όλα τα categories
     # [...] -> αντικατέστησε το σύνολο των categories με αυτά
 
+
+# Ορίζει τη δομή ενός συμβάντος που επιστρέφεται από το API.
 class EventOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
  
@@ -75,13 +94,14 @@ class EventOut(BaseModel):
     status: Optional[str]
     description: Optional[str]
 
-# Container for a fixed number of events per page
+# Container για έναν σταθερό αριθμό event ανά σελίδα
 class PaginatedEvents(BaseModel):
     items: List[EventOut]
     total: int
     page: int
     page_size: int
 
+# Ορίζει τις πληροφορίες booking που επιστρέφονται από το API.
 class BookingOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
  
@@ -92,7 +112,7 @@ class BookingOut(BaseModel):
     status: Optional[str]
     totalCost: Optional[float]
 
-
+# Browse published events με προαιρετικά φίλτρα και pagination.
 @router.get("", response_model=PaginatedEvents)
 def browse_events(
     category: Optional[str] = None,
@@ -109,11 +129,13 @@ def browse_events(
     page_size: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db)
 ):
+    # μόνο published events
     query = db.query(Event).filter(Event.status == STATUS_PUBLISHED)
  
     if title:
         query = query.filter(Event.title.ilike(f"%{title}%"))
- 
+
+    # free-text search στο description
     if q:
         query = query.filter(Event.description.ilike(f"%{q}%"))
  
@@ -124,8 +146,10 @@ def browse_events(
         query = query.filter(Event.startDateTime <= date_to)
  
     if category:
-        query = query.join(Category, Category.eventID == Event.eventID).filter(
-            Category.name == category
+        query =  (
+            query.join(EventCategory, EventCategory.eventID == Event.eventID)
+            .join(Category, Category.categoryID == EventCategory.categoryID)
+            .filter(Category.name == category)
         )
 
     if price_min is not None or price_max is not None:
@@ -156,7 +180,7 @@ def browse_events(
     return PaginatedEvents(items=events, total=total, page=page, page_size=page_size)
 
 
-# Επιστρέφει όλα τα events του current user
+# Επιστρέφει όλα τα events φτιαγμένα απο τον current user
 @router.get("/mine", response_model=List[EventOut])
 def get_my_events(
     current_user: User = Depends(get_current_user),
@@ -214,9 +238,12 @@ def create_event(
     )
     db.add(event)
     db.flush()  # χρειαζόμαστε το event.eventID committed στο session πριν τα categories
- 
-    for name in payload.categories:
-        db.add(Category(categoryID=str(uuid.uuid4()), eventID=event.eventID, name=name))
+
+    # Δημιουργεί links προς τa επιλεγμένa categoryID στο EventCategory.
+    if payload.categoryIDs:
+        _validate_category_ids(payload.categoryIDs, db)
+        for category_id in set(payload.categoryIDs):
+            db.add(EventCategory(eventID=event.eventID, categoryID=category_id))
  
     db.commit()
     db.refresh(event)
@@ -231,20 +258,21 @@ def update_event(
 ):
     updates = payload.model_dump(exclude_unset=True) # Δεν αγγίζει τα πεδία που ο χρήστης δεν έβαλε τιμές (None)
 
+    # τα categories δεν είναι column του Event, δεν περνάνε από setattr
+    category_ids = updates.pop("categoryIDs", None)
+
     for field, value in updates.items():
         setattr(event, field, value)
 
-    # τα categories δεν είναι column του Event, δεν περνάνε από setattr
-    categories = updates.pop("categories", None)
-
-    if categories is not None:
+    if category_ids is not None:
         # Υπάρχει περίπτωση ο user απλά να βγάλει τα categories χωρίς να βάλει καινούργια, 
         # διαφορετικό από το None που σημαίνει ότι ο user δεν άλλαξε τα categories
+        _validate_category_ids(category_ids, db)
 
         # Διαγράφονται τα προηγούμενα categories ώστε να μπουν τα καινούργια άμα υπάρχουν
-        db.query(Category).filter(Category.eventID == event.eventID).delete() 
-        for name in categories:
-            db.add(Category(categoryID=str(uuid.uuid4()), eventID=event.eventID, name=name))
+        db.query(EventCategory).filter(EventCategory.eventID == event.eventID).delete() 
+        for category_id in set(category_ids):
+            db.add(EventCategory(eventID=event.eventID, categoryID=category_id))
 
  
     db.commit()
@@ -252,7 +280,7 @@ def update_event(
     return event
  
  
-
+# delete event άμα δεν είναι published
 @router.delete("/{eventID}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_event(
     event: Event = Depends(get_owned_event),
@@ -275,7 +303,7 @@ def delete_event(
     db.commit()
  
  
-
+# publish event
 @router.post("/{eventID}/publish", response_model=EventOut)
 def publish_event(
     event: Event = Depends(get_owned_event),
@@ -289,8 +317,7 @@ def publish_event(
     db.refresh(event)
     return event
  
- 
-
+# cancel event
 @router.post("/{eventID}/cancel", response_model=EventOut)
 def cancel_event(
     event: Event = Depends(get_owned_event),
@@ -304,7 +331,7 @@ def cancel_event(
     db.refresh(event)
     return event
  
- 
+# Επιστρέφει όλα τα bookings για το συγκεκριμένο event
 @router.get("/{eventID}/bookings", response_model=List[BookingOut])
 def get_event_bookings(
     event: Event = Depends(get_owned_event),
