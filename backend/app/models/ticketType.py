@@ -9,8 +9,8 @@ from .base import Base
 class TicketType(Base):
     __tablename__ = "ticketTypes"
 
-    ticketTypeID = Column(String(36), primary_key = True, default=lambda: str(uuid.uuid4()))
-    eventID = Column(String(36), ForeignKey("events.eventID"), default=lambda: str(uuid.uuid4()))
+    ticketTypeID = Column(String(36), primary_key = True, default=False)
+    eventID = Column(String(36), ForeignKey("events.eventID"), nullable=False)
 
     name = Column(String(255))
     price = Column(Float)

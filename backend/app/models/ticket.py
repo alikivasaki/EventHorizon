@@ -11,5 +11,5 @@ class Ticket(Base):
 
     ticketID = Column(String(36), primary_key = True, default=lambda: str(uuid.uuid4()))
 
-    ticketTypeID = Column(String(36), ForeignKey("ticketTypes.ticketTypeID"), default=lambda: str(uuid.uuid4()))
-    bookingID = Column(String(36), ForeignKey("bookings.bookingID"), default=lambda: str(uuid.uuid4()))
+    ticketTypeID = Column(String(36), ForeignKey("ticketTypes.ticketTypeID"), nullable=False)
+    bookingID = Column(String(36), ForeignKey("bookings.bookingID"), nullable=False)

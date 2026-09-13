@@ -11,6 +11,6 @@ class Views(Base):
 
     viewID = Column(String(36), primary_key = True, default=lambda: str(uuid.uuid4()))
 
-    userID = Column(String(36), ForeignKey("users.userID"), default=lambda: str(uuid.uuid4()))
-    eventID = Column(String(36), ForeignKey("events.eventID"), default=lambda: str(uuid.uuid4()))
+    userID = Column(String(36), ForeignKey("users.userID"), nullable=False)
+    eventID = Column(String(36), ForeignKey("events.eventID"), nullable=False)
 
