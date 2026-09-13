@@ -55,11 +55,6 @@ class RegisterRequest(BaseModel):
     # 2. Όσα έχουν None = None είναι προαιρετικά πεδία
 
 
-# # 2. Login (REQUEST) - ΠΕΡΙΤΤΟ ΓΙΑΤΙ ΧΡΗΣΙΜΟΠΟΙΕΙΤΑΙ ΑΠΟ ΤΟ fastapi.security ΤΟ OAuth2PasswordBearer
-# class LoginRequest(BaseModel):
-#     username: str
-#     password: str
-
 
 # 3. Register (Response)
 class RegisterResponse(BaseModel):
@@ -121,7 +116,7 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
         longtitude = new_longtitude,
 
         # Διαδικαστικά λογαριασμού
-        onBoarding_status = False,   #απαιτείται έγκριση διαχειριστή
+        onBoarding_status = "PENDING",   #απαιτείται έγκριση διαχειριστή
         isAdmin = False    #είναι απλός χρήστης
     )
 
