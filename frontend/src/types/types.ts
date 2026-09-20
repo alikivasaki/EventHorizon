@@ -68,3 +68,13 @@ export interface RegisterResponse {
   userID: string;
   message: string;
 }
+
+// Αποτέλεσμα geocoding: συντεταγμένες + (όσα βρέθηκαν από) τα στοιχεία διεύθυνσης
+export interface PlaceResult {
+  latitude: number;
+  longitude: number;
+  country?: string;
+  city?: string;
+  address?: string;
+  displayName?: string;
+}

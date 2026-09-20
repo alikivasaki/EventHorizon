@@ -22,7 +22,7 @@ export function HeroSection() {
       <EventHorizonBackdrop />
       <div className="space-y-3">
         <h1 className="mx-auto max-w-3xl text-3xl font-semibold tracking-tight text-balance sm:text-5xl">
-          Σύλλεξε την επόμενη σου αξέχαστη ανάμνηση εδώ
+          Σύλλεξε την επόμενη σου ανάμνηση εδώ
         </h1>
         <p className="text-base text-muted-foreground sm:text-lg">
           Κλείσε τώρα το εισιτήριό σου γρήγορα κι οικονομικά

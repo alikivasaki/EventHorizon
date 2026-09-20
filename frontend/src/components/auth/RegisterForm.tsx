@@ -1,10 +1,11 @@
-import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CircleAlert, LocateFixed } from 'lucide-react';
+import { CircleAlert } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { register } from '@/services/authService';
-import type { RegisterPayload } from '@/types/types';
+import type { PlaceResult, RegisterPayload } from '@/types/types';
 import { getRegisterError } from '@/utils/authErrors';
 import {
   MAX_LENGTH,
@@ -17,6 +18,11 @@ import { FormField } from './FormField';
 import { PasswordRequirements } from './PasswordRequirements';
 
 type Errors = FieldErrors<keyof RegisterValues>;
+
+// Ο χάρτης (Leaflet) φορτώνει μόνο όταν ανοίξει η εγγραφή, όχι στην αρχική
+const LocationPicker = lazy(() =>
+  import('@/components/map/LocationPicker').then((m) => ({ default: m.LocationPicker }))
+);
 
 const INITIAL_VALUES: RegisterValues = {
   username: '',
@@ -69,7 +75,6 @@ export function RegisterForm() {
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isLocating, setIsLocating] = useState(false);
 
   const setField = (name: keyof RegisterValues, value: string) => {
     setValues((v) => ({ ...v, [name]: value }));
@@ -90,24 +95,35 @@ export function RegisterForm() {
       formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
     );
 
-  const fillMyLocation = () => {
-    if (!navigator.geolocation) {
-      setFormError('Ο browser σου δεν υποστηρίζει εντοπισμό τοποθεσίας.');
-      return;
-    }
-    setIsLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        setField('latitude', coords.latitude.toFixed(6));
-        setField('longitude', coords.longitude.toFixed(6));
-        setIsLocating(false);
-      },
-      () => {
-        setFormError('Δεν ήταν δυνατός ο εντοπισμός τοποθεσίας. Συμπλήρωσέ την χειροκίνητα ή άφησέ την κενή.');
-        setIsLocating(false);
-      }
-    );
+  // Επιλογή στον χάρτη: συμπληρώνει συντεταγμένες και ό,τι στοιχεία διεύθυνσης βρέθηκαν
+  const handlePlaceSelect = (place: PlaceResult) => {
+    setValues((v) => ({
+      ...v,
+      latitude: place.latitude.toFixed(6),
+      longitude: place.longitude.toFixed(6),
+      country: place.country ?? v.country,
+      city: place.city ?? v.city,
+      address: place.address ?? v.address,
+    }));
+    setErrors((prev) => ({
+      ...prev,
+      latitude: undefined,
+      longitude: undefined,
+      ...(place.country && { country: undefined }),
+      ...(place.city && { city: undefined }),
+      ...(place.address && { address: undefined }),
+    }));
   };
+
+  const clearLocation = () => {
+    setValues((v) => ({ ...v, latitude: '', longitude: '' }));
+    setErrors((prev) => ({ ...prev, latitude: undefined, longitude: undefined }));
+  };
+
+  const location =
+    values.latitude && values.longitude
+      ? { latitude: Number(values.latitude), longitude: Number(values.longitude) }
+      : null;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -208,6 +224,15 @@ export function RegisterForm() {
       </Section>
 
       <Section title="Διεύθυνση και τοποθεσία">
+        <div className="space-y-2 sm:col-span-2">
+          <p className="text-sm text-muted-foreground">
+            Βρες τη διεύθυνσή σου στον χάρτη και θα συμπληρωθούν αυτόματα τα πεδία παρακάτω. Η
+            τοποθεσία στον χάρτη είναι προαιρετική.
+          </p>
+          <Suspense fallback={<Skeleton className="h-64 w-full sm:h-72" />}>
+            <LocationPicker value={location} onSelect={handlePlaceSelect} onClear={clearLocation} />
+          </Suspense>
+        </div>
         <FormField {...field('country')} label="Χώρα" autoComplete="country-name" maxLength={MAX_LENGTH.country} />
         <FormField {...field('city')} label="Πόλη" autoComplete="address-level2" maxLength={MAX_LENGTH.city} />
         <div className="sm:col-span-2">
@@ -217,24 +242,6 @@ export function RegisterForm() {
             autoComplete="street-address"
             maxLength={MAX_LENGTH.address}
           />
-        </div>
-        <FormField
-          {...field('latitude')}
-          label="Γεωγραφικό πλάτος (προαιρετικό)"
-          inputMode="decimal"
-          placeholder="37.9838"
-        />
-        <FormField
-          {...field('longitude')}
-          label="Γεωγραφικό μήκος (προαιρετικό)"
-          inputMode="decimal"
-          placeholder="23.7275"
-        />
-        <div className="sm:col-span-2">
-          <Button type="button" variant="outline" onClick={fillMyLocation} disabled={isLocating}>
-            <LocateFixed aria-hidden data-icon="inline-start" />
-            {isLocating ? 'Εντοπισμός…' : 'Χρήση της τοποθεσίας μου'}
-          </Button>
         </div>
       </Section>
 

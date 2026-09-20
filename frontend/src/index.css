@@ -173,3 +173,27 @@
     @apply bg-background text-foreground;}
   html {
     @apply font-sans;}}
+/* Leaflet: προσαρμογή στο dark θέμα (το CSS του Leaflet φορτώνει αργότερα, γι' αυτό το .leaflet-container στους selectors) */
+.leaflet-container .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9) saturate(0.7);
+}
+.leaflet-container {
+  background: var(--muted);
+  font-family: inherit;
+}
+.leaflet-control-attribution {
+  background: color-mix(in oklab, var(--background) 75%, transparent) !important;
+  color: var(--muted-foreground) !important;
+}
+.leaflet-control-attribution a {
+  color: var(--foreground) !important;
+}
+.leaflet-container .leaflet-bar a,
+.leaflet-container .leaflet-bar a:hover {
+  background-color: var(--card);
+  color: var(--foreground);
+  border-color: var(--border);
+}
+.leaflet-container .leaflet-bar a:hover {
+  background-color: var(--muted);
+}
