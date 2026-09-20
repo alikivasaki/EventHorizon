@@ -8,7 +8,7 @@ from pydantic import BaseModel, EmailStr, ConfigDict
 from sqlalchemy.orm import Session
 
 from ..dependencies import get_db, get_current_user
-from ..general_classes import GeoLocation, UserPublicDetailed
+from ..general_classes import GeoLocation, UserPublicDetailed, geolocation_of
 
 from ..models.user import User
 
@@ -51,14 +51,17 @@ class UserProfile(BaseModel):
     geolocation: GeoLocation | None = None
 
 
-# PATCH /users/my-profile    /username, /country etc
-# Αυτό το Response model επιτρέπει επεκτασιμότητα για το μέλλον
-# πχ άμα θέλω να φτιάξω ιστορικό (να το βάλω στο README pdf)
+# PATCH /users/my-profile
+# Λίστα με όλες τις αλλαγές που έγιναν (επιτρέπει επεκτασιμότητα, πχ ιστορικό αλλαγών)
+class ProfileChange(BaseModel):
+    element: str
+    old: str | GeoLocation | None = None
+    new: str | GeoLocation
+
+
 class editedProfile_Response(BaseModel):
     userID: str
-    editedElement: str
-    oldElement: str | GeoLocation
-    changedElement: str | GeoLocation
+    changes: list[ProfileChange]
 
 
 
@@ -76,11 +79,8 @@ def myProfile(
     # δεν ξέρω κι αν είναι απαραίτητο εφόσον παίρνεται από τον current_user
 
     # 0. Τα στοιχεία του χρήστη έχουν παρθεί από το current_user (token bearer, εφόσον το token είναι αντιστοιχισμένο στο userID, δεν θα μπορεί να το πάρει κάποιος άλλος)
-    # 1. Μετατροπή (latitude, longtitude) -> Geolocation
-    geo = GeoLocation(
-        latitude= current_user.latitude,
-        longtitude= current_user.longtitude
-    )
+    # 1. Μετατροπή (latitude, longtitude) -> Geolocation (None αν δεν έχει δώσει τοποθεσία)
+    geo = geolocation_of(current_user)
 
     return UserProfile(
         username = current_user.username,
@@ -95,89 +95,58 @@ def myProfile(
 
 
 
-#PATCH /users/my-profile   /username, /email etc
-# ΠΡΟΣΟΧΗ: ΜΠΟΡΕΙ ΝΑ ΕΧΕΙ ΘΕΜΑ ΤΟ ADDRESS, GEOLOCATION κτλ αν αλλάζουν ένα ένα 
-# TODO: Να βγάλω όλα τα elements, old, changed και να το απλοποιήσω γιατί μου δυσλειτουργεί
-@router.patch(path="/my-profile", response_model=editedProfile_Response,status_code=status.HTTP_200_OK)   #ίσως να του λείπει το response_model
+#PATCH /users/my-profile
+# Μπορεί να αλλάξει ένα ή περισσότερα πεδία μαζί, το response επιστρέφει όλες τις αλλαγές
+@router.patch(path="/my-profile", response_model=editedProfile_Response, status_code=status.HTTP_200_OK)
 def editProfile(
     body: editElement,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    # 1. Πρέπει να δούμε ποιο στοιχείο θέλει να αλλαχθεί 
-    if body.username is not None:   #username edited
-        element = "username"
-        old = current_user.username
-        current_user.username = body.username   #η βασική λειτουργία
-        changed = current_user.username 
+    # 1. Ακραίες περιπτώσεις
+    # a. Δεν στάλθηκε κανένα πεδίο
+    if not body.model_dump(exclude_none=True):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No fields to update")
 
-    if body.email is not None:   #email edited
-        element = "email"
-        old = current_user.email
-        current_user.email = body.email    #η βασική λειτουργία
-        changed = current_user.email
+    # b. Το username / email ανήκει ήδη σε άλλον χρήστη
+    if body.username is not None and db.query(User).filter(
+        User.username == body.username, User.userID != current_user.userID
+    ).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Username already taken")
+    if body.email is not None and db.query(User).filter(
+        User.email == body.email, User.userID != current_user.userID
+    ).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already in use")
 
-    if body.phone is not None:   #phone edited
-        element = "phone"
-        old = current_user.phone
-        current_user.phone = body.phone    #η βασική λειτουργία
-        changed = current_user.phone
+    # 2. Εφαρμογή αλλαγών (κρατάμε παλιά και νέα τιμή για το response)
+    changes: list[ProfileChange] = []
 
-    if body.address is not None:    #address edited
-        element = "address"
-        old = current_user.address
-        current_user.address = body.address    #η βασική λειτουργία
-        changed = current_user.address
-
-    if body.city is not None:    #city edited 
-        element = "city"
-        old = current_user.city
-        current_user.city = body.city   #η βασική λειτουργία
-        changed = current_user.city
-
-    if body.country is not None:   #country edited
-        element = "country"
-        old = current_user.country
-        current_user.country = body.country   #η βασική λειτουργία
-        changed = current_user.country
+    for element in ("username", "email", "phone", "address", "city", "country"):
+        new = getattr(body, element)
+        if new is None:
+            continue
+        changes.append(ProfileChange(element=element, old=getattr(current_user, element), new=new))
+        setattr(current_user, element, new)
 
     if body.geolocation is not None:
-        element = "geolocation"
-        old = GeoLocation(
-            latitude=current_user.latitude,
-            longtitude=current_user.longtitude
-        )
-
+        changes.append(ProfileChange(
+            element="geolocation",
+            old=geolocation_of(current_user),
+            new=body.geolocation
+        ))
         # Μετατροπή GeoLocation -> (latitude, longtitude)
-        newLatitude = body.geolocation.latitude
-        newLongtitude = body.geolocation.longtitude
+        current_user.latitude = body.geolocation.latitude
+        current_user.longtitude = body.geolocation.longtitude
 
-        # Εισαγωγή (latitude, longtitude) στον current_user
-        current_user.latitude = newLatitude
-        current_user.longtitude = newLongtitude
-
-        # Δημιουργία Geolocation από (latitude,longtitude)
-        changed = GeoLocation(
-            latitude=newLatitude, 
-            longtitude=newLongtitude
-        )
-
-
-    # 2. Put it back in the database
+    # 3. Put it back in the database
     db.commit()
     db.refresh(current_user)
 
+    # 4. Return endpoint response
+    return editedProfile_Response(userID=current_user.userID, changes=changes)
 
-    # 3. Return endpoint response
-    return editedProfile_Response(
-        userID = current_user.userID,
-        editedElement= element,
-        oldElement = old,
-        changedElement= changed
-    )
-    
 
-    
+
 
 
 

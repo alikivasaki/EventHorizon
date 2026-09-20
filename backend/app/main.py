@@ -1,7 +1,7 @@
 # ENDPOINTS
 from fastapi import FastAPI  
 from fastapi.responses import PlainTextResponse 
-from app.models import __init__ 
+import app.models  # noqa: F401  (κάνει register όλα τα models)
 from .routers import auth, admin, users, events, category
 
 

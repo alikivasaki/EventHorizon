@@ -2,7 +2,7 @@ from fastapi import HTTPException, status
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 
-from datetime import datetime, timedelta, time
+from datetime import datetime, timedelta, timezone
 
 from .config import settings
 
@@ -11,7 +11,7 @@ from .config import settings
 # 1. Token creation (αντίστροφο του _decode_token)
 # ---------------------------------------------------------------------------
 def create_access_token(userID: str) -> str:
-    expire = datetime.now() + timedelta(hours= settings.ACCESS_TOKEN_EXPIRE_HOURS)  #current time + time frame until token expired
+    expire = datetime.now(timezone.utc) + timedelta(hours= settings.ACCESS_TOKEN_EXPIRE_HOURS)  #current time + time frame until token expired
     payload = {"sub":userID, "exp": expire}   #subject: for who is reffering | expire
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)    #κρυπτογράφηση
 

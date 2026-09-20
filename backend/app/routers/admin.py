@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, query
 from uuid import uuid4
  
 from ..dependencies import get_db, require_admin, User
-from ..general_classes import GeoLocation, UserPublic, UserPublicDetailed
+from ..general_classes import UserPublic, UserPublicDetailed, geolocation_of
 
 from ..models.user import User
 from ..models.category import Category
@@ -95,16 +95,8 @@ def userDetails(
     )
 
     # 2. Επιστρέφουμε τα UserPublicDetailed (όλο το user \-hashed_password, isAdmin)
-    # Χρειάζονται μια μετατροπή (latitude, longtitude) -> Geolocation
-
-    # Έχουν δοθεί συντεταγμένες (ΠΡΟΣΟΧΗ: ΑΥΤΟ ISOS ΧΡΕΙΆΖΕΤΑΙ ΦΤΙΑΞIΜO)
-    if user.latitude is not None and user.longtitude is not None:
-        geo = GeoLocation(
-            latitude = user.latitude, 
-            longtitude = user.longtitude
-        )
-    # else:
-    #     geo = None     #TODO: Να το κοιτάξω αυτό γιατί μπορεί να σκάσει σε πολλές περιπτώσεις
+    # Μετατροπή (latitude, longtitude) -> Geolocation (None αν δεν έχουν δοθεί συντεταγμένες)
+    geo = geolocation_of(user)
 
     return UserPublicDetailed(
         userID = user.userID, 

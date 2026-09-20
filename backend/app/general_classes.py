@@ -3,7 +3,7 @@
     User Properties 
 """
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr
 
 
 
@@ -13,9 +13,16 @@ class GeoLocation(BaseModel):
     # υποχρεωτικά και τα 2 αν βάλει GeoLocation ο χρήστης
 
 
+# (latitude, longtitude) του User -> GeoLocation, ή None αν ο χρήστης δεν έχει δώσει τοποθεσία
+def geolocation_of(user) -> GeoLocation | None:
+    if user.latitude is None or user.longtitude is None:
+        return None
+    return GeoLocation(latitude=user.latitude, longtitude=user.longtitude)
+
+
 # Σύντομη Προεπισκόπηση Χρήστη
 class UserPublic(BaseModel):
-    # model_config = ConfigDict(from_attributes=True)   #behaves like SQLAlchemy User model
+    model_config = ConfigDict(from_attributes=True)   #behaves like SQLAlchemy User model
 
     userID: str
     username: str

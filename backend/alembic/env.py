@@ -12,11 +12,9 @@ import os
 load_dotenv()
 sys.path.append(os.getcwd())  # ώστε να μπορεί να κάνει import το app/
 
-print("CWD:", os.getcwd())
-print("DATABASE_URL:", os.getenv("DATABASE_URL"))   # 👈 πρόσθεσε προσωρινά αυτό
-
 config = context.config
-config.set_main_option("sqlalchemy.url", os.getenv("DATABASE_URL")) 
+# το configparser θεωρεί το % ειδικό χαρακτήρα (πχ URL-encoded password σαν %21), οπότε γίνεται escape σε %%
+config.set_main_option("sqlalchemy.url", os.getenv("DATABASE_URL").replace("%", "%%"))
 
 # Backend import
 from app.models import Base

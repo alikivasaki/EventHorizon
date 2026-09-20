@@ -1,9 +1,10 @@
 from typing import List, Optional
 from datetime import datetime
+import math
 import uuid
 
 from fastapi import APIRouter, Depends, Query, HTTPException, status
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 from sqlalchemy.orm import Session
 
 from ..dependencies import get_db, get_current_user, get_current_user_optional, get_owned_event
@@ -52,6 +53,12 @@ class EventCreate(BaseModel):
     capacity: Optional[int] = None
     description: Optional[str] = None
     categoryIDs: List[str] = []
+
+    @model_validator(mode="after")
+    def end_after_start(self):
+        if self.endDateTime <= self.startDateTime:
+            raise ValueError("endDateTime must be after startDateTime")
+        return self
 
 # Δεδομένα που αναμένονται κατά την ενημέρωση ενός συμβάντος
 # Κάθε πεδίο είναι προαιρετικό.
@@ -163,10 +170,12 @@ def browse_events(
 
     # Φτιάχνει ένα κουτί γύρω από το location με μήκος radius και φιλτάρει τα events μέσα του
     if lat is not None and lng is not None and radius is not None:
-        delta = radius / 111.0  # ~111km ανά μοίρα γεωγρ. πλάτους
+        delta_lat = radius / 111.0  # ~111km ανά μοίρα γεωγρ. πλάτους
+        # οι μοίρες γεωγρ. μήκους στενεύουν όσο απομακρυνόμαστε από τον ισημερινό
+        delta_lng = radius / (111.0 * max(math.cos(math.radians(lat)), 0.01))
         query = query.filter(
-            Event.latitude.between(lat - delta, lat + delta),
-            Event.longitude.between(lng - delta, lng + delta),
+            Event.latitude.between(lat - delta_lat, lat + delta_lat),
+            Event.longitude.between(lng - delta_lng, lng + delta_lng),
         )
  
     total = query.count() # απαριθμεί
@@ -204,6 +213,14 @@ def get_event_detail(
     # Error code άμα δεν υπάρχει το event
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
+
+    # Τα DRAFT/CANCELLED events τα βλέπει μόνο ο organizer (ή admin), για τους υπόλοιπους δεν "υπάρχουν"
+    if event.status != STATUS_PUBLISHED:
+        can_see = current_user is not None and (
+            current_user.userID == event.organizerID or current_user.isAdmin
+        )
+        if not can_see:
+            raise HTTPException(status_code=404, detail="Event not found")
 
     # άμα ο χρήστης είναι συνδεδεμένος προσθέτει view στο event
     if current_user:
@@ -263,6 +280,14 @@ def update_event(
 
     for field, value in updates.items():
         setattr(event, field, value)
+
+    # Έλεγχος στο τελικό αποτέλεσμα, γιατί μπορεί να στάλθηκε μόνο η μία από τις δύο ημερομηνίες
+    # (δεν έχει γίνει commit, το session απορρίπτεται μαζί με το request)
+    if event.startDateTime and event.endDateTime and event.endDateTime <= event.startDateTime:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="endDateTime must be after startDateTime",
+        )
 
     if category_ids is not None:
         # Υπάρχει περίπτωση ο user απλά να βγάλει τα categories χωρίς να βάλει καινούργια, 

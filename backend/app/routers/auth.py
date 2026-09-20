@@ -145,13 +145,11 @@ def login(formData: OAuth2PasswordRequestForm = Depends(), db: Session = Depends
             headers={"WWW-Authenticate": "Bearer"}   #για το OAuth2PasswordBearer
         )
 
-    if not user.onBoarding_status:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Account pending Admin approval"
-        )
+    if user.onBoarding_status != "APPROVED":
+        detail = "Account rejected" if user.onBoarding_status == "REJECTED" else "Account pending Admin approval"
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
 
-    # 3. Αν όλα πήγαν καλά (σωστά credentials + onBoarding_status == True)
+    # 3. Αν όλα πήγαν καλά (σωστά credentials + onBoarding_status == "APPROVED")
     token = create_access_token(user.userID)   #δημιουργία JWT token
     return TokenResponse(access_token= token)
 

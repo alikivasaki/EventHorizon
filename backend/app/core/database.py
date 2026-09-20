@@ -3,18 +3,13 @@
 #   Backend connection with MySQL Server
 #
 ############################################################
-import os
-from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from .config import settings   #διαβάζει το .env με απόλυτο path (ανεξάρτητα από το cwd)
 
-# Διάβασμα .env και προσθήκη σε os.environ
-load_dotenv()  
 
-DATABASE_URL = os.getenv("DATABASE_URL")   #gets from .env
-
-engine = create_engine(DATABASE_URL, echo=True)  #τυπώνει τα SQL queries που γίνονται στο console (προς διαγραφή - χρήσιμο για debugging)
+engine = create_engine(settings.DATABASE_URL, echo=False)  #echo=True τυπώνει όλα τα SQL queries στο console (μόνο για debugging)
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)    #setup δημιουργού sessions (Session Maker)
 

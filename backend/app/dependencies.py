@@ -59,13 +59,11 @@ def get_current_user(
     if user is None:
         raise HTTPException(status_code=401, detail="User not found")
 
-    # onBoarding_status == False σημαίνει "εκκρεμεί έγκριση admin"
-    # -> ένας pending χρήστης δεν πρέπει να μπορεί να χρησιμοποιήσει protected routes
-    if not user.onBoarding_status:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Account pending admin approval",
-        )
+    # Μόνο "APPROVED" χρήστες περνάνε. "PENDING" = εκκρεμεί έγκριση admin, "REJECTED" = απορρίφθηκε
+    # -> δεν πρέπει να μπορούν να χρησιμοποιήσουν protected routes
+    if user.onBoarding_status != "APPROVED":
+        detail = "Account rejected" if user.onBoarding_status == "REJECTED" else "Account pending admin approval"
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
 
     return user
 
