@@ -324,6 +324,11 @@ def delete_event(
             detail="Cannot delete an event that already has bookings",
         )
  
+    # Τα FKs δεν έχουν cascade, οπότε πρώτα σβήνονται οι γραμμές που δείχνουν στο event
+    # (χωρίς bookings δεν υπάρχουν ούτε tickets). Όλα στο ίδιο transaction: αν κάτι αποτύχει, δεν σβήνεται τίποτα.
+    for model in (EventCategory, Views, TicketType, Message):
+        db.query(model).filter(model.eventID == event.eventID).delete(synchronize_session=False)
+
     db.delete(event)
     db.commit()
  
