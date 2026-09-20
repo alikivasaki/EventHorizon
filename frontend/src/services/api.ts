@@ -20,7 +20,16 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
-export async function apiGet<T>(path: string, { params, signal }: RequestOptions = {}): Promise<T> {
+interface BodyRequestOptions {
+  signal?: AbortSignal;
+}
+
+async function request<T>(
+  method: 'GET' | 'POST',
+  path: string,
+  { params, body, signal }: RequestOptions & { body?: BodyInit },
+  contentType?: string
+): Promise<T> {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params ?? {})) {
     if (value !== undefined && value !== '') query.set(key, String(value));
@@ -28,16 +37,35 @@ export async function apiGet<T>(path: string, { params, signal }: RequestOptions
   const url = `${API_BASE}${path}${query.size ? `?${query}` : ''}`;
 
   // Το token επισυνάπτεται αν υπάρχει. Τα public endpoints το αγνοούν.
+  const headers: Record<string, string> = {};
   const token = getStoredToken();
-  const response = await fetch(url, {
-    signal,
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  });
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (contentType) headers['Content-Type'] = contentType;
+
+  const response = await fetch(url, { method, headers, body, signal });
 
   if (!response.ok) {
-    // Το FastAPI επιστρέφει { detail: "..." } στα σφάλματα
-    const body = await response.json().catch(() => null);
-    throw new ApiError(response.status, body?.detail ?? response.statusText);
+    // Το FastAPI επιστρέφει { detail: "..." } στα σφάλματα (πίνακας στα 422 validation errors)
+    const data = await response.json().catch(() => null);
+    const detail = typeof data?.detail === 'string' ? data.detail : response.statusText;
+    throw new ApiError(response.status, detail);
   }
   return response.json() as Promise<T>;
+}
+
+export function apiGet<T>(path: string, options: RequestOptions = {}) {
+  return request<T>('GET', path, options);
+}
+
+export function apiPostJson<T>(path: string, data: unknown, { signal }: BodyRequestOptions = {}) {
+  return request<T>('POST', path, { body: JSON.stringify(data), signal }, 'application/json');
+}
+
+// Για endpoints με OAuth2PasswordRequestForm (π.χ. /auth/login)
+export function apiPostForm<T>(
+  path: string,
+  fields: Record<string, string>,
+  { signal }: BodyRequestOptions = {}
+) {
+  return request<T>('POST', path, { body: new URLSearchParams(fields), signal });
 }

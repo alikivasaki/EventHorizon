@@ -1,7 +1,10 @@
 import { Route, Routes } from 'react-router-dom';
 import { MainLayout } from '@/components/layout/MainLayout';
 import Home from '@/pages/Home';
+import Login from '@/pages/Login';
 import Placeholder from '@/pages/Placeholder';
+import Register from '@/pages/Register';
+import RegisterPending from '@/pages/RegisterPending';
 
 const comingSoon = (title: string) => (
   <Placeholder title={title} description="Η σελίδα αυτή δεν είναι ακόμα διαθέσιμη." />
@@ -13,8 +16,9 @@ export function AppRoutes() {
     <Routes>
       <Route element={<MainLayout />}>
         <Route index element={<Home />} />
-        <Route path="login" element={comingSoon('Σύνδεση')} />
-        <Route path="register" element={comingSoon('Εγγραφή')} />
+        <Route path="login" element={<Login />} />
+        <Route path="register" element={<Register />} />
+        <Route path="register/pending" element={<RegisterPending />} />
         <Route path="events" element={comingSoon('Εκδηλώσεις')} />
         <Route path="events/:eventID" element={comingSoon('Λεπτομέρειες εκδήλωσης')} />
         <Route

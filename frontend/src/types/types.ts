@@ -38,3 +38,33 @@ export interface EventFilters {
   page?: number;
   page_size?: number;
 }
+
+export interface TokenResponse {
+  access_token: string;
+  token_type: string;
+}
+
+// Το backend γράφει "longtitude" (RegisterRequest.geolocation), το κρατάμε ως έχει.
+export interface GeoLocation {
+  latitude: number;
+  longtitude: number;
+}
+
+export interface RegisterPayload {
+  username: string;
+  password: string;
+  name: string;
+  surname: string;
+  vat?: string;
+  email: string;
+  phone?: string;
+  city: string;
+  country: string;
+  address?: string;
+  geolocation?: GeoLocation;
+}
+
+export interface RegisterResponse {
+  userID: string;
+  message: string;
+}
