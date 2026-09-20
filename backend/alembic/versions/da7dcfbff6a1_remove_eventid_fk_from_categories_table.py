@@ -66,7 +66,7 @@ def downgrade() -> None:
                existing_nullable=True)
     op.add_column('categories', sa.Column('eventID', mysql.VARCHAR(length=36), nullable=True))
     op.create_foreign_key(op.f('categories_ibfk_1'), 'categories', 'events', ['eventID'], ['eventID'])
-    op.drop_constraint(None, 'categories', type_='unique')
+    op.drop_constraint('name', 'categories', type_='unique')
     op.alter_column('categories', 'name',
                existing_type=mysql.VARCHAR(length=50),
                nullable=True)

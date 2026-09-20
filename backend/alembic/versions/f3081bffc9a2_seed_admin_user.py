@@ -1,7 +1,7 @@
 """seed admin user
 
 Revision ID: f3081bffc9a2
-Revises: 4837cb10123c
+Revises: 7188e1f19557
 Create Date: 2026-09-08 14:38:31.295727
 
 """
@@ -17,7 +17,7 @@ from app.core.security import hash_password
 
 # revision identifiers, used by Alembic.
 revision: str = 'f3081bffc9a2'
-down_revision: Union[str, Sequence[str], None] = '4837cb10123c'
+down_revision: Union[str, Sequence[str], None] = '7188e1f19557'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
