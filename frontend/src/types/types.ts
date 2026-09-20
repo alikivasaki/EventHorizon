@@ -1,0 +1,40 @@
+// Τα types ακολουθούν τα Pydantic schemas του backend (app/routers/*.py).
+
+export interface Category {
+  categoryID: string;
+  name: string;
+}
+
+export interface Event {
+  eventID: string;
+  organizerID: string | null;
+  title: string | null;
+  eventType: string | null;
+  venue: string | null;
+  address: string | null;
+  city: string | null;
+  country: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  startDateTime: string | null;
+  endDateTime: string | null;
+  capacity: number | null;
+  status: string | null;
+  description: string | null;
+  // Δεν επιστρέφεται ακόμα από το backend (POST /events/{id}/media). Λίστα με URLs φωτογραφιών.
+  media?: string[];
+}
+
+export interface PaginatedEvents {
+  items: Event[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface EventFilters {
+  category?: string;
+  title?: string;
+  page?: number;
+  page_size?: number;
+}
