@@ -13,7 +13,7 @@ export function EventCard({ event }: { event: Event }) {
       to={`/events/${event.eventID}`}
       className="group block rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
-      <Card className="h-full gap-0 py-0 transition-shadow group-hover:shadow-md">
+      <Card className="h-full gap-0 py-0 transition group-hover:shadow-[0_0_28px_-8px_var(--primary)] group-hover:ring-primary/60">
         <div className="aspect-4/3 w-full overflow-hidden bg-muted">
           {cover ? (
             <img

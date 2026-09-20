@@ -26,7 +26,7 @@ export function SearchBar() {
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Αναζήτηση εκδήλωσης"
         aria-label="Αναζήτηση εκδήλωσης"
-        className="h-12 rounded-2xl pr-4 pl-12 text-base shadow-sm"
+        className="h-12 rounded-2xl bg-background/70 pr-4 pl-12 text-base shadow-sm backdrop-blur dark:bg-background/70"
       />
     </form>
   );

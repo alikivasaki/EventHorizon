@@ -6,9 +6,14 @@ import { useEffect, useState } from 'react';
  *
  * @param ids      τα ids των ενοτήτων, με τη σειρά που εμφανίζονται στη σελίδα
  * @param offsetPx το συνολικό ύψος των sticky στοιχείων στο πάνω μέρος
+ *
+ * Το `scrollToSection` κάνει smooth scroll και κρατά ενεργή την ενότητα που επέλεξε ο
+ * χρήστης, γιατί οι τελευταίες (κοντές) ενότητες δεν μπορούν πάντα να φτάσουν στο offset.
+ * Το κλείδωμα λήγει μόλις ο χρήστης σκρολάρει μόνος του.
  */
 export function useActiveSection(ids: string[], offsetPx: number) {
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [spyId, setSpyId] = useState<string | null>(null);
+  const [lockedId, setLockedId] = useState<string | null>(null);
   const idsKey = ids.join('|');
 
   useEffect(() => {
@@ -25,12 +30,12 @@ export function useActiveSection(ids: string[], offsetPx: number) {
       for (const section of sections) {
         if (section.getBoundingClientRect().top <= offsetPx + 1) current = section.id;
       }
-      // Στο τέλος της σελίδας οι τελευταίες (κοντές) ενότητες δεν φτάνουν ποτέ στο offset
+      // Στο τέλος της σελίδας οι τελευταίες ενότητες δεν φτάνουν ποτέ στο offset
       const atBottom =
         window.scrollY > 0 &&
         window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
       if (atBottom) current = sections[sections.length - 1].id;
-      setActiveId(current);
+      setSpyId(current);
     };
 
     update();
@@ -42,5 +47,20 @@ export function useActiveSection(ids: string[], offsetPx: number) {
     };
   }, [idsKey, offsetPx]);
 
-  return activeId;
+  // Το smooth scroll του browser δεν στέλνει wheel/touch/key events, μόνο ο χρήστης
+  useEffect(() => {
+    if (lockedId === null) return;
+    const release = () => setLockedId(null);
+    const events = ['wheel', 'touchmove', 'keydown'] as const;
+    events.forEach((e) => window.addEventListener(e, release, { passive: true, once: true }));
+    return () => events.forEach((e) => window.removeEventListener(e, release));
+  }, [lockedId]);
+
+  const scrollToSection = (id: string) => {
+    setLockedId(id);
+    // Το scroll-mt των sections αφήνει χώρο για το sticky header + tabs
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  return { activeId: lockedId ?? spyId, scrollToSection };
 }

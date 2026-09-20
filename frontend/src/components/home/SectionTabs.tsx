@@ -9,9 +9,10 @@ export interface SectionTab {
 interface SectionTabsProps {
   tabs: SectionTab[];
   activeId: string | null;
+  onSelect: (id: string) => void;
 }
 
-export function SectionTabs({ tabs, activeId }: SectionTabsProps) {
+export function SectionTabs({ tabs, activeId, onSelect }: SectionTabsProps) {
   const listRef = useRef<HTMLDivElement>(null);
 
   // Όταν τα tabs ξεπερνούν το πλάτος, κρατάμε το ενεργό ορατό
@@ -24,11 +25,6 @@ export function SectionTabs({ tabs, activeId }: SectionTabsProps) {
       behavior: 'smooth',
     });
   }, [activeId]);
-
-  const goTo = (id: string) => {
-    // Το scroll-mt των sections αφήνει χώρο για το sticky header + tabs
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
 
   return (
     <nav
@@ -47,11 +43,11 @@ export function SectionTabs({ tabs, activeId }: SectionTabsProps) {
               type="button"
               data-tab-id={tab.id}
               aria-current={isActive ? 'true' : undefined}
-              onClick={() => goTo(tab.id)}
+              onClick={() => onSelect(tab.id)}
               className={cn(
                 'shrink-0 border-b-2 px-3 text-base font-medium whitespace-nowrap transition-colors',
                 isActive
-                  ? 'border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400'
+                  ? 'border-primary text-primary'
                   : 'border-transparent text-muted-foreground hover:text-foreground'
               )}
             >

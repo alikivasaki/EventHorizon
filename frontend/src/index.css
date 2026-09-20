@@ -64,12 +64,15 @@
 
   --sidebar-border: oklch(0.922 0 0);
 
-  --sidebar-ring: oklch(0.708 0 0)
+  --sidebar-ring: oklch(0.708 0 0);
+
+  --nebula: oklch(0.6 0.22 290)
 }
 
 @theme inline {
   --font-heading: var(--font-sans);
   --font-sans: 'Geist Variable', sans-serif;
+  --color-nebula: var(--nebula);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -110,38 +113,57 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/*
+  Παλέτα "Accretion Disk": βαθύ διάστημα (μπλε-βιολετί σκούρα) + το πορτοκαλί-χρυσό
+  της ακτινοβολίας του δίσκου προσαύξησης ως primary + βιολετί "νεφέλωμα" για glow.
+  Το site είναι dark-only (<html class="dark">). Όλα τα χρώματα αλλάζουν από εδώ.
+*/
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  color-scheme: dark;
+
+  --background: oklch(0.13 0.03 275);           /* διάστημα */
+  --foreground: oklch(0.95 0.012 275);          /* φως αστεριών */
+  --card: oklch(0.18 0.035 277);
+  --card-foreground: oklch(0.95 0.012 275);
+  --popover: oklch(0.18 0.035 277);
+  --popover-foreground: oklch(0.95 0.012 275);
+  --primary: oklch(0.79 0.16 65);               /* δίσκος προσαύξησης */
+  --primary-foreground: oklch(0.16 0.03 275);
+  --secondary: oklch(0.24 0.05 280);
+  --secondary-foreground: oklch(0.95 0.012 275);
+  --muted: oklch(0.21 0.035 278);
+  --muted-foreground: oklch(0.72 0.035 275);
+  --accent: oklch(0.27 0.07 285);
+  --accent-foreground: oklch(0.95 0.012 275);
+  --nebula: oklch(0.6 0.22 290);                /* βιολετί νεφέλωμα */
+  --destructive: oklch(0.7 0.19 22);
+  --border: oklch(0.75 0.05 280 / 14%);
+  --input: oklch(0.75 0.05 280 / 18%);
+  --ring: oklch(0.79 0.16 65);
+  --chart-1: oklch(0.79 0.16 65);
+  --chart-2: oklch(0.6 0.22 290);
+  --chart-3: oklch(0.7 0.13 230);
+  --chart-4: oklch(0.72 0.16 350);
+  --chart-5: oklch(0.85 0.1 95);
+  --sidebar: oklch(0.16 0.03 276);
+  --sidebar-foreground: oklch(0.95 0.012 275);
+  --sidebar-primary: oklch(0.79 0.16 65);
+  --sidebar-primary-foreground: oklch(0.16 0.03 275);
+  --sidebar-accent: oklch(0.27 0.07 285);
+  --sidebar-accent-foreground: oklch(0.95 0.012 275);
+  --sidebar-border: oklch(0.75 0.05 280 / 14%);
+  --sidebar-ring: oklch(0.79 0.16 65);
+}
+
+/* Διάσπαρτα αστέρια (διακοσμητικό background, π.χ. στο hero) */
+@utility starfield {
+  background-image:
+    radial-gradient(1px 1px at 30px 40px, oklch(1 0 0 / 0.7), transparent),
+    radial-gradient(1px 1px at 140px 90px, oklch(1 0 0 / 0.45), transparent),
+    radial-gradient(1.5px 1.5px at 210px 20px, oklch(0.9 0.1 65 / 0.6), transparent),
+    radial-gradient(1px 1px at 80px 170px, oklch(0.85 0.1 280 / 0.6), transparent),
+    radial-gradient(1px 1px at 250px 200px, oklch(1 0 0 / 0.5), transparent);
+  background-size: 260px 240px, 310px 280px, 370px 330px, 290px 250px, 340px 300px;
 }
 
 @layer base {

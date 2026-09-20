@@ -21,7 +21,7 @@ export default function Home() {
     { id: CATEGORIES_SECTION_ID, label: 'Κατηγορίες' },
     ...(categories ?? []).map((c) => ({ id: categorySectionId(c), label: c.name })),
   ];
-  const activeId = useActiveSection(
+  const { activeId, scrollToSection } = useActiveSection(
     tabs.map((t) => t.id),
     STICKY_OFFSET_PX
   );
@@ -29,7 +29,7 @@ export default function Home() {
   return (
     <>
       <HeroSection />
-      <SectionTabs tabs={tabs} activeId={activeId} />
+      <SectionTabs tabs={tabs} activeId={activeId} onSelect={scrollToSection} />
       <ForYouSection />
       <CategoriesSection categories={categories} isLoading={isLoading} error={error} />
       {categories?.map((category) => (
