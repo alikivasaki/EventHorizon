@@ -32,9 +32,17 @@ export interface PaginatedEvents {
   page_size: number;
 }
 
+// Ίδια ονόματα με τα query params του GET /events
 export interface EventFilters {
   category?: string;
   title?: string;
+  date_from?: string;
+  date_to?: string;
+  price_min?: number;
+  price_max?: number;
+  lat?: number;
+  lng?: number;
+  radius?: number;
   page?: number;
   page_size?: number;
 }

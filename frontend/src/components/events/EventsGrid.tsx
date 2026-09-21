@@ -8,6 +8,8 @@ interface EventsGridProps {
   error?: Error;
   errorMessage?: string;
   emptyMessage: string;
+  /** Πόσα skeletons να δείξει όσο φορτώνει */
+  skeletonCount?: number;
 }
 
 const GRID_CLASS = 'grid gap-6 sm:grid-cols-2 lg:grid-cols-3';
@@ -19,11 +21,12 @@ export function EventsGrid({
   error,
   errorMessage = 'Δεν ήταν δυνατή η φόρτωση των εκδηλώσεων.',
   emptyMessage,
+  skeletonCount = 3,
 }: EventsGridProps) {
   if (isLoading) {
     return (
       <div className={GRID_CLASS} aria-busy="true">
-        {Array.from({ length: 3 }, (_, i) => (
+        {Array.from({ length: skeletonCount }, (_, i) => (
           <EventCardSkeleton key={i} />
         ))}
       </div>
