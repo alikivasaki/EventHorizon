@@ -4,7 +4,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { Logo } from './Logo';
 
 export function Header() {
-  const { isAuthenticated, logout } = useAuth();
+  const { isAuthenticated, isAdmin, logout } = useAuth();
 
   return (
     <header className="sticky top-0 z-40 h-16 border-b bg-background/90 backdrop-blur">
@@ -12,9 +12,16 @@ export function Header() {
         <Logo />
         <nav className="flex items-center gap-2">
           {isAuthenticated ? (
-            <Button variant="outline" onClick={logout}>
-              Αποσύνδεση
-            </Button>
+            <>
+              {isAdmin && (
+                <Button variant="ghost" asChild>
+                  <Link to="/admin">Διαχείριση</Link>
+                </Button>
+              )}
+              <Button variant="outline" onClick={logout}>
+                Αποσύνδεση
+              </Button>
+            </>
           ) : (
             <>
               <Button variant="ghost" asChild>

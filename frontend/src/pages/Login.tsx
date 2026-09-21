@@ -4,8 +4,10 @@ import { LoginForm } from '@/components/auth/LoginForm';
 import { useAuth } from '@/hooks/useAuth';
 
 export default function Login() {
-  const { isAuthenticated } = useAuth();
-  if (isAuthenticated) return <Navigate to="/" replace />;
+  const { isAuthenticated, isProfileLoading, isAdmin } = useAuth();
+  // Περιμένουμε το προφίλ για να ξέρουμε πού θα πάει ο χρήστης (admin -> /admin)
+  if (isAuthenticated && isProfileLoading) return null;
+  if (isAuthenticated) return <Navigate to={isAdmin ? '/admin' : '/'} replace />;
 
   return (
     <AuthLayout>

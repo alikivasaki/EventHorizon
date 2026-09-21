@@ -89,3 +89,53 @@ export interface AvailabilityResponse {
   username: boolean | null;
   email: boolean | null;
 }
+
+// --- Προφίλ & Admin ---
+
+export interface UserProfile {
+  username: string | null;
+  vat: string | null;
+  email: string;
+  phone: string | null;
+  city: string;
+  country: string;
+  address: string | null;
+  geolocation: GeoLocation | null;
+  isAdmin: boolean;
+}
+
+export type OnBoardingStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+// GET /admin/users -> UserPublic
+export interface AdminUser {
+  userID: string;
+  username: string;
+  email: string;
+  onBoarding_status: OnBoardingStatus;
+}
+
+export interface AllUsersResponse {
+  all_users: AdminUser[];
+  total: number;
+}
+
+// GET /admin/users/{userID} -> UserPublicDetailed
+export interface AdminUserDetails extends AdminUser {
+  city: string;
+  country: string;
+  vat: string | null;
+  phone: string | null;
+  address: string | null;
+  geolocation: GeoLocation | null;
+}
+
+export interface OnBoardingStatusResponse {
+  userID: string;
+  onBoarding_status: OnBoardingStatus;
+}
+
+export interface NewCategoryResponse {
+  categoryID: string;
+  name: string;
+  message: string;
+}

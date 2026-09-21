@@ -1,5 +1,8 @@
 import { Route, Routes } from 'react-router-dom';
+import { AdminLayout } from '@/components/admin/AdminLayout';
 import { MainLayout } from '@/components/layout/MainLayout';
+import AdminCategories from '@/pages/admin/AdminCategories';
+import AdminUsers from '@/pages/admin/AdminUsers';
 import Home from '@/pages/Home';
 import Login from '@/pages/Login';
 import Placeholder from '@/pages/Placeholder';
@@ -19,6 +22,10 @@ export function AppRoutes() {
         <Route path="login" element={<Login />} />
         <Route path="register" element={<Register />} />
         <Route path="register/pending" element={<RegisterPending />} />
+        <Route path="admin" element={<AdminLayout />}>
+          <Route index element={<AdminUsers />} />
+          <Route path="categories" element={<AdminCategories />} />
+        </Route>
         <Route path="events" element={comingSoon('Εκδηλώσεις')} />
         <Route path="events/:eventID" element={comingSoon('Λεπτομέρειες εκδήλωσης')} />
         <Route

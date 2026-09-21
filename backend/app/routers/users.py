@@ -49,6 +49,7 @@ class UserProfile(BaseModel):
     country: str
     address: str | None = None 
     geolocation: GeoLocation | None = None
+    isAdmin: bool = False   #το frontend το χρησιμοποιεί για να δείξει το admin panel (ο έλεγχος πρόσβασης γίνεται στο backend μέσω require_admin)
 
 
 # PATCH /users/my-profile
@@ -90,7 +91,8 @@ def myProfile(
         city= current_user.city,
         country= current_user.country,
         address= current_user.address,
-        geolocation= geo
+        geolocation= geo,
+        isAdmin = bool(current_user.isAdmin)
     )
 
 

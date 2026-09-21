@@ -28,7 +28,7 @@ interface BodyRequestOptions {
 }
 
 async function request<T>(
-  method: 'GET' | 'POST',
+  method: 'GET' | 'POST' | 'PATCH',
   path: string,
   { params, body, signal }: RequestOptions & { body?: BodyInit },
   contentType?: string
@@ -62,6 +62,10 @@ export function apiGet<T>(path: string, options: RequestOptions = {}) {
 
 export function apiPostJson<T>(path: string, data: unknown, { signal }: BodyRequestOptions = {}) {
   return request<T>('POST', path, { body: JSON.stringify(data), signal }, 'application/json');
+}
+
+export function apiPatchJson<T>(path: string, data: unknown, { signal }: BodyRequestOptions = {}) {
+  return request<T>('PATCH', path, { body: JSON.stringify(data), signal }, 'application/json');
 }
 
 // Για endpoints με OAuth2PasswordRequestForm (π.χ. /auth/login)
