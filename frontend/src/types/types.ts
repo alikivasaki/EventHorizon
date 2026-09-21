@@ -78,3 +78,14 @@ export interface PlaceResult {
   address?: string;
   displayName?: string;
 }
+
+// true = διαθέσιμο, false = πιασμένο, null = δεν ζητήθηκε
+export interface AvailabilityRequest {
+  username?: string;
+  email?: string;
+}
+
+export interface AvailabilityResponse {
+  username: boolean | null;
+  email: boolean | null;
+}

@@ -68,6 +68,17 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
 
 
+# 5. Availability (Request/Response) - live έλεγχος διαθεσιμότητας στη φόρμα εγγραφής
+class AvailabilityRequest(BaseModel):
+    username: str | None = None
+    email: EmailStr | None = None   #στέλνεται στο body (όχι στο URL) για να μην καταγράφεται στα access logs
+
+
+class AvailabilityResponse(BaseModel):
+    username: bool | None = None    #True = διαθέσιμο, False = πιασμένο, None = δεν ζητήθηκε
+    email: bool | None = None
+
+
 
 
 
@@ -153,4 +164,16 @@ def login(formData: OAuth2PasswordRequestForm = Depends(), db: Session = Depends
     token = create_access_token(user.userID)   #δημιουργία JWT token
     return TokenResponse(access_token= token)
 
-    
+
+
+# C. POST /auth/availability
+# Μόνο ανάγνωση (χρησιμοποιεί POST ώστε το email να μην μπαίνει στο URL). Το POST /auth/register
+# ελέγχει ξανά στο τέλος, γιατί η διαθεσιμότητα μπορεί να αλλάξει μεταξύ του ελέγχου και της υποβολής.
+@router.post(path="/availability", response_model=AvailabilityResponse)
+def check_availability(body: AvailabilityRequest, db: Session = Depends(get_db)):
+    response = AvailabilityResponse()
+    if body.username is not None:
+        response.username = db.query(User).filter(User.username == body.username).first() is None
+    if body.email is not None:
+        response.email = db.query(User).filter(User.email == body.email).first() is None
+    return response

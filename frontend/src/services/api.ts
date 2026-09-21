@@ -5,11 +5,14 @@ const API_BASE = import.meta.env.VITE_API_URL ?? '/api';
 
 export class ApiError extends Error {
   status: number;
+  // Το ακατέργαστο `detail` του FastAPI (πίνακας στα 422 validation errors)
+  detail: unknown;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, detail?: unknown) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.detail = detail;
   }
 }
 
@@ -48,7 +51,7 @@ async function request<T>(
     // Το FastAPI επιστρέφει { detail: "..." } στα σφάλματα (πίνακας στα 422 validation errors)
     const data = await response.json().catch(() => null);
     const detail = typeof data?.detail === 'string' ? data.detail : response.statusText;
-    throw new ApiError(response.status, detail);
+    throw new ApiError(response.status, detail, data?.detail);
   }
   return response.json() as Promise<T>;
 }

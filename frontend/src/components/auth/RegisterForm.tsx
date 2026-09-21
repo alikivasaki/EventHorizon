@@ -1,28 +1,28 @@
-import { lazy, Suspense, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { CircleAlert } from 'lucide-react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { CircleAlert, Info } from 'lucide-react';
+import { Stepper } from '@/components/common/Stepper';
+import { AuthCard, AuthLayout } from './AuthCard';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { useEmailAvailability } from '@/hooks/useEmailAvailability';
+import { useUsernameAvailability } from '@/hooks/useUsernameAvailability';
 import { register } from '@/services/authService';
 import type { PlaceResult, RegisterPayload } from '@/types/types';
 import { getRegisterError } from '@/utils/authErrors';
+import { DEFAULT_PHONE_COUNTRY, dialCodeOf } from '@/utils/countryCodes';
 import {
-  MAX_LENGTH,
   REQUIRED_REGISTER_FIELDS,
   validateRegister,
   type FieldErrors,
   type RegisterValues,
 } from '@/utils/validation';
-import { FormField } from './FormField';
-import { PasswordRequirements } from './PasswordRequirements';
+import { AccountStep } from './register/AccountStep';
+import { AddressStep } from './register/AddressStep';
+import { PersonalStep } from './register/PersonalStep';
+import { REGISTER_STEPS } from './register/steps';
 
 type Errors = FieldErrors<keyof RegisterValues>;
-
-// Ο χάρτης (Leaflet) φορτώνει μόνο όταν ανοίξει η εγγραφή, όχι στην αρχική
-const LocationPicker = lazy(() =>
-  import('@/components/map/LocationPicker').then((m) => ({ default: m.LocationPicker }))
-);
 
 const INITIAL_VALUES: RegisterValues = {
   username: '',
@@ -31,6 +31,7 @@ const INITIAL_VALUES: RegisterValues = {
   name: '',
   surname: '',
   email: '',
+  phoneCountry: DEFAULT_PHONE_COUNTRY,
   phone: '',
   vat: '',
   country: '',
@@ -39,6 +40,8 @@ const INITIAL_VALUES: RegisterValues = {
   latitude: '',
   longitude: '',
 };
+
+const LAST_STEP = REGISTER_STEPS.length - 1;
 
 function toPayload(v: RegisterValues): RegisterPayload {
   const hasGeo = v.latitude.trim() !== '' && v.longitude.trim() !== '';
@@ -49,7 +52,8 @@ function toPayload(v: RegisterValues): RegisterPayload {
     surname: v.surname.trim(),
     vat: v.vat.trim(),
     email: v.email.trim(),
-    phone: v.phone.trim(),
+    // Αποθηκεύεται στο user.phone ως "<κωδικός χώρας> <αριθμός>", π.χ. "+30 6912345678"
+    phone: v.phone.trim() ? `${dialCodeOf(v.phoneCountry)} ${v.phone.trim()}` : undefined,
     city: v.city.trim(),
     country: v.country.trim(),
     address: v.address.trim(),
@@ -59,22 +63,58 @@ function toPayload(v: RegisterValues): RegisterPayload {
   };
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <fieldset className="space-y-4">
-      <legend className="mb-3 text-sm font-medium text-primary">{title}</legend>
-      <div className="grid gap-4 sm:grid-cols-2">{children}</div>
-    </fieldset>
-  );
-}
+// Το πρώτο βήμα που έχει κάποιο σφάλμα (-1 αν δεν υπάρχει)
+const firstStepWithError = (errors: Errors) =>
+  REGISTER_STEPS.findIndex((step) => step.fields.some((name) => errors[name]));
 
 export function RegisterForm() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const formRef = useRef<HTMLFormElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const topRef = useRef<HTMLDivElement>(null);
   const [values, setValues] = useState<RegisterValues>(INITIAL_VALUES);
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isChecking, setIsChecking] = useState(false);
+  // Μέχρι ποιο βήμα έχει φτάσει ο χρήστης (ο,τι δεν έχει περάσει από "Συνέχεια" δεν είναι προσβάσιμο)
+  const [furthest, setFurthest] = useState(0);
+
+  const usernameAvailability = useUsernameAvailability(values.username);
+  const emailAvailability = useEmailAvailability(values.email);
+
+  // Το βήμα ζει στο URL (?step=2) ώστε το "πίσω" του browser να γυρίζει στο προηγούμενο βήμα.
+  // Στο refresh το state χάνεται (furthest = 0), οπότε επιστρέφουμε στο πρώτο βήμα.
+  const requested = Number(searchParams.get('step')) - 1;
+  const firstIncomplete = firstStepWithError(validateRegister(values));
+  const maxAllowed = Math.min(furthest, firstIncomplete === -1 ? LAST_STEP : firstIncomplete);
+  const stepIndex = Number.isInteger(requested) ? Math.min(Math.max(requested, 0), maxAllowed) : 0;
+  const step = REGISTER_STEPS[stepIndex];
+  const isLastStep = stepIndex === LAST_STEP;
+
+  // Στην αλλαγή βήματος: ο τίτλος του νέου βήματος παίρνει focus (για screen readers/πληκτρολόγιο)
+  // και η σελίδα κυλά ώστε να φαίνεται το stepper (το scroll-mt αφήνει χώρο για το sticky header)
+  const hasStepParam = searchParams.has('step');
+  useEffect(() => {
+    if (!hasStepParam) return;
+    headingRef.current?.focus({ preventScroll: true });
+    topRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [stepIndex, hasStepParam]);
+
+  // Αν το URL ζητά βήμα που δεν επιτρέπεται (refresh, χειροκίνητη αλλαγή), το διορθώνουμε χωρίς νέο history entry
+  useEffect(() => {
+    if (hasStepParam && requested !== stepIndex) {
+      setSearchParams({ step: String(stepIndex + 1) }, { replace: true });
+    }
+  }, [hasStepParam, requested, stepIndex, setSearchParams]);
+
+  const goToStep = (index: number) => {
+    setNotice(null);
+    setFormError(null);
+    setSearchParams({ step: String(index + 1) });
+  };
 
   const setField = (name: keyof RegisterValues, value: string) => {
     setValues((v) => ({ ...v, [name]: value }));
@@ -83,11 +123,14 @@ export function RegisterForm() {
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
     const name = e.target.name as keyof RegisterValues;
-    // Το ΑΦΜ δέχεται μόνο ψηφία
-    setField(name, name === 'vat' ? e.target.value.replace(/\D/g, '') : e.target.value);
+    // Το ΑΦΜ δέχεται μόνο ψηφία, το τηλέφωνο ψηφία, κενά και παύλες
+    const cleaners: Partial<Record<keyof RegisterValues, RegExp>> = {
+      vat: /\D/g,
+      phone: /[^\d\s-]/g,
+    };
+    const cleaner = cleaners[name];
+    setField(name, cleaner ? e.target.value.replace(cleaner, '') : e.target.value);
   };
-
-  const canSubmit = REQUIRED_REGISTER_FIELDS.every((name) => values[name].trim() !== '');
 
   // Εστίαση στο πρώτο άκυρο πεδίο, μετά το render των σφαλμάτων
   const focusFirstInvalid = () =>
@@ -120,17 +163,52 @@ export function RegisterForm() {
     setErrors((prev) => ({ ...prev, latitude: undefined, longitude: undefined }));
   };
 
-  const location =
-    values.latitude && values.longitude
-      ? { latitude: Number(values.latitude), longitude: Number(values.longitude) }
-      : null;
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    const found = validateRegister(values);
-    setErrors(found);
+  const handleContinue = async () => {
+    setNotice(null);
     setFormError(null);
-    if (Object.keys(found).length > 0) {
+
+    // Έλεγχος μόνο των πεδίων του τρέχοντος βήματος
+    const all = validateRegister(values);
+    const stepErrors = Object.fromEntries(step.fields.map((name) => [name, all[name]])) as Errors;
+    setErrors((prev) => ({ ...prev, ...stepErrors }));
+    if (step.fields.some((name) => stepErrors[name])) {
+      focusFirstInvalid();
+      return;
+    }
+
+    // Διαθεσιμότητα (το μήνυμα εμφανίζεται κάτω από το πεδίο). Αν ο live έλεγχος δεν έχει
+    // τελειώσει, το check() περιμένει την οριστική απάντηση του server.
+    if (step.id === 'account') {
+      setIsChecking(true);
+      const usernameResult = await usernameAvailability.check();
+      setIsChecking(false);
+      if (usernameResult === 'taken') {
+        focusFirstInvalid();
+        return;
+      }
+    }
+    if (step.id === 'personal') {
+      setIsChecking(true);
+      const emailResult = await emailAvailability.check();
+      setIsChecking(false);
+      if (emailResult === 'taken' || emailResult === 'invalid') {
+        focusFirstInvalid();
+        return;
+      }
+    }
+
+    setFurthest((f) => Math.max(f, stepIndex + 1));
+    goToStep(stepIndex + 1);
+  };
+
+  const submit = async () => {
+    setFormError(null);
+    // Ασφάλεια: αν κάποιο προηγούμενο βήμα είναι άκυρο, επιστρέφουμε εκεί
+    const found = validateRegister(values);
+    const badStep = firstStepWithError(found);
+    if (badStep !== -1) {
+      setErrors(found);
+      goToStep(badStep);
       focusFirstInvalid();
       return;
     }
@@ -142,13 +220,25 @@ export function RegisterForm() {
     } catch (error) {
       const { field, message } = getRegisterError(error);
       if (field) {
+        // Κάποιος πρόλαβε το username/email: γυρνάμε αυτόματα στο βήμα του πεδίου
         setErrors({ [field]: message });
+        goToStep(REGISTER_STEPS.findIndex((s) => s.fields.includes(field)));
+        setNotice(
+          'Η εγγραφή δεν ολοκληρώθηκε. Διόρθωσε το πεδίο που σημειώνεται για να συνεχίσεις.'
+        );
         focusFirstInvalid();
       } else {
         setFormError(message);
       }
       setIsSubmitting(false);
     }
+  };
+
+  // Το Enter σε ενδιάμεσο βήμα προχωρά στο επόμενο, δεν υποβάλλει τη φόρμα
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (isLastStep) void submit();
+    else void handleContinue();
   };
 
   const field = (name: keyof RegisterValues) => ({
@@ -159,108 +249,116 @@ export function RegisterForm() {
     required: (REQUIRED_REGISTER_FIELDS as readonly string[]).includes(name),
   });
 
+  const canContinue = REQUIRED_REGISTER_FIELDS.filter((name) => step.fields.includes(name)).every(
+    (name) => values[name].trim() !== ''
+  );
+  const errorSteps = REGISTER_STEPS.flatMap((s, i) => (s.fields.some((n) => errors[n]) ? [i] : []));
+  const stepProps = { headingRef, values, field };
+
   return (
-    <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-6">
-      {formError && (
-        <Alert variant="destructive" role="alert">
-          <CircleAlert aria-hidden />
-          <AlertDescription>{formError}</AlertDescription>
-        </Alert>
-      )}
-
-      <p className="text-sm text-muted-foreground">
-        Τα πεδία με <span className="text-destructive">*</span> είναι υποχρεωτικά.
-      </p>
-
-      <Section title="Στοιχεία λογαριασμού">
-        <div className="sm:col-span-2">
-          <FormField
-            {...field('username')}
-            label="Όνομα χρήστη"
-            autoComplete="username"
-            maxLength={MAX_LENGTH.username}
-          />
-        </div>
-        <FormField
-          {...field('password')}
-          label="Κωδικός"
-          type="password"
-          autoComplete="new-password"
+    <AuthLayout wide>
+      <div ref={topRef} className="scroll-mt-20">
+        <Stepper
+          steps={REGISTER_STEPS.map(({ id, label }) => ({ id, label }))}
+          currentIndex={stepIndex}
+          completedCount={furthest}
+          errorIndexes={errorSteps}
+          clickableUpTo={maxAllowed}
+          onStepClick={goToStep}
         />
-        <FormField
-          {...field('confirmPassword')}
-          label="Επιβεβαίωση κωδικού"
-          type="password"
-          autoComplete="new-password"
-        />
-        <div className="sm:col-span-2">
-          <PasswordRequirements password={values.password} />
-        </div>
-      </Section>
-
-      <Section title="Προσωπικά στοιχεία">
-        <FormField {...field('name')} label="Όνομα" autoComplete="given-name" maxLength={MAX_LENGTH.name} />
-        <FormField {...field('surname')} label="Επώνυμο" autoComplete="family-name" maxLength={MAX_LENGTH.name} />
-        <FormField
-          {...field('email')}
-          label="Email"
-          type="email"
-          autoComplete="email"
-          maxLength={MAX_LENGTH.email}
-        />
-        <FormField
-          {...field('phone')}
-          label="Τηλέφωνο επικοινωνίας"
-          type="tel"
-          autoComplete="tel"
-          maxLength={MAX_LENGTH.phone}
-        />
-        <FormField
-          {...field('vat')}
-          label="ΑΦΜ (9 ψηφία)"
-          inputMode="numeric"
-          maxLength={MAX_LENGTH.vat}
-        />
-      </Section>
-
-      <Section title="Διεύθυνση και τοποθεσία">
-        <div className="space-y-2 sm:col-span-2">
-          <p className="text-sm text-muted-foreground">
-            Βρες τη διεύθυνσή σου στον χάρτη και θα συμπληρωθούν αυτόματα τα πεδία παρακάτω. Η
-            τοποθεσία στον χάρτη είναι προαιρετική.
-          </p>
-          <Suspense fallback={<Skeleton className="h-64 w-full sm:h-72" />}>
-            <LocationPicker value={location} onSelect={handlePlaceSelect} onClear={clearLocation} />
-          </Suspense>
-        </div>
-        <FormField {...field('country')} label="Χώρα" autoComplete="country-name" maxLength={MAX_LENGTH.country} />
-        <FormField {...field('city')} label="Πόλη" autoComplete="address-level2" maxLength={MAX_LENGTH.city} />
-        <div className="sm:col-span-2">
-          <FormField
-            {...field('address')}
-            label="Διεύθυνση"
-            autoComplete="street-address"
-            maxLength={MAX_LENGTH.address}
-          />
-        </div>
-      </Section>
-
-      <div className="space-y-2">
-        <Button
-          type="submit"
-          size="lg"
-          className="h-10 w-full"
-          disabled={!canSubmit || isSubmitting}
-          aria-describedby={canSubmit ? undefined : 'submit-hint'}
-        >
-          {isSubmitting ? 'Υποβολή…' : 'Δημιουργία λογαριασμού'}
-        </Button>
-        {!canSubmit && (
-          <p id="submit-hint" className="text-center text-sm text-muted-foreground">
-            Συμπλήρωσε όλα τα υποχρεωτικά πεδία για να συνεχίσεις.
-          </p>
-        )}
       </div>
-    </form>
+
+      <AuthCard
+        title="Δημιουργία λογαριασμού"
+        description="Η εγγραφή ολοκληρώνεται μόλις την εγκρίνει ο διαχειριστής."
+        footer={
+          <>
+            Έχεις ήδη λογαριασμό;{' '}
+            <Link to="/login" className="font-medium text-primary hover:underline">
+              Σύνδεση
+            </Link>
+          </>
+        }
+      >
+        <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-6">
+          {formError && (
+            <Alert variant="destructive" role="alert">
+              <CircleAlert aria-hidden />
+              <AlertDescription>{formError}</AlertDescription>
+            </Alert>
+          )}
+          {notice && (
+            <Alert role="status">
+              <Info aria-hidden />
+              <AlertDescription>{notice}</AlertDescription>
+            </Alert>
+          )}
+
+          <p className="text-sm text-muted-foreground">
+            Τα πεδία με <span className="text-destructive">*</span> είναι υποχρεωτικά.
+          </p>
+
+          {step.id === 'account' && (
+            <AccountStep
+              {...stepProps}
+              usernameStatus={usernameAvailability.status}
+              onRetryUsername={usernameAvailability.retry}
+            />
+          )}
+          {step.id === 'personal' && (
+            <PersonalStep
+              {...stepProps}
+              emailStatus={emailAvailability.status}
+              onEmailBlur={() => void emailAvailability.check()}
+              onPhoneCountryChange={(iso) => setField('phoneCountry', iso)}
+            />
+          )}
+          {step.id === 'address' && (
+            <AddressStep
+              {...stepProps}
+              onPlaceSelect={handlePlaceSelect}
+              onClearLocation={clearLocation}
+            />
+          )}
+
+          <div className="space-y-2">
+            <div className="flex gap-3">
+              {stepIndex > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="h-10 flex-1"
+                  onClick={() => goToStep(stepIndex - 1)}
+                  disabled={isSubmitting}
+                >
+                  Πίσω
+                </Button>
+              )}
+              <Button
+                type="submit"
+                size="lg"
+                className="h-10 flex-1"
+                disabled={!canContinue || isSubmitting || isChecking}
+                aria-describedby={canContinue ? undefined : 'submit-hint'}
+              >
+                {isSubmitting
+                  ? 'Υποβολή…'
+                  : isChecking
+                    ? 'Έλεγχος…'
+                    : isLastStep
+                      ? 'Δημιουργία λογαριασμού'
+                      : 'Συνέχεια'}
+              </Button>
+            </div>
+            {!canContinue && (
+              <p id="submit-hint" className="text-center text-sm text-muted-foreground">
+                Συμπλήρωσε όλα τα υποχρεωτικά πεδία για να συνεχίσεις.
+              </p>
+            )}
+          </div>
+        </form>
+      </AuthCard>
+    </AuthLayout>
   );
 }

@@ -5,6 +5,8 @@ export interface LoginValues {
   password: string;
 }
 
+import { dialCodeOf } from './countryCodes';
+
 export interface RegisterValues {
   username: string;
   password: string;
@@ -12,7 +14,8 @@ export interface RegisterValues {
   name: string;
   surname: string;
   email: string;
-  phone: string;
+  phoneCountry: string; // ISO κωδικός χώρας του τηλεφώνου (π.χ. "GR")
+  phone: string; // ο αριθμός χωρίς τον κωδικό χώρας
   vat: string;
   country: string;
   city: string;
@@ -23,7 +26,6 @@ export interface RegisterValues {
 
 const REQUIRED = 'Το πεδίο είναι υποχρεωτικό';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_RE = /^\+?[0-9][0-9\s-]{6,18}$/;
 const VAT_RE = /^\d{9}$/;
 
 // Μέγιστα μήκη ίδια με τις στήλες της βάσης (app/models/user.py)
@@ -58,12 +60,37 @@ export const REQUIRED_REGISTER_FIELDS = [
   'name',
   'surname',
   'email',
-  'phone',
   'vat',
   'country',
   'city',
   'address',
 ] as const satisfies readonly (keyof RegisterValues)[];
+
+export function validateUsername(value: string): string | undefined {
+  const username = value.trim();
+  if (!username) return REQUIRED;
+  if (username.length < 3) return 'Το όνομα χρήστη πρέπει να έχει τουλάχιστον 3 χαρακτήρες';
+  if (/\s/.test(username)) return 'Το όνομα χρήστη δεν πρέπει να περιέχει κενά';
+}
+
+export function validateEmail(value: string): string | undefined {
+  const email = value.trim();
+  if (!email) return REQUIRED;
+  if (!EMAIL_RE.test(email)) return 'Μη έγκυρη διεύθυνση email';
+}
+
+// Το τηλέφωνο είναι προαιρετικό. Αποθηκεύεται ως "<κωδικός χώρας> <αριθμός>", π.χ. "+30 6912345678"
+export function validatePhone(value: string, countryIso: string): string | undefined {
+  const national = value.trim();
+  if (!national) return undefined;
+  const digits = national.replace(/\D/g, '');
+  if (!/^\d[\d\s-]*$/.test(national) || digits.length < 4 || digits.length > 14) {
+    return 'Μη έγκυρο τηλέφωνο';
+  }
+  if (`${dialCodeOf(countryIso)} ${national}`.length > MAX_LENGTH.phone) {
+    return 'Το τηλέφωνο είναι πολύ μεγάλο';
+  }
+}
 
 export function validateLogin(values: LoginValues): FieldErrors<keyof LoginValues> {
   const errors: FieldErrors<keyof LoginValues> = {};
@@ -78,23 +105,22 @@ export function validateRegister(values: RegisterValues): FieldErrors<keyof Regi
     if (!values[key].trim()) errors[key] = REQUIRED;
   }
 
-  const username = values.username.trim();
-  if (!username) errors.username = REQUIRED;
-  else if (username.length < 3) errors.username = 'Το όνομα χρήστη πρέπει να έχει τουλάχιστον 3 χαρακτήρες';
-  else if (/\s/.test(username)) errors.username = 'Το όνομα χρήστη δεν πρέπει να περιέχει κενά';
+  const usernameError = validateUsername(values.username);
+  if (usernameError) errors.username = usernameError;
 
   if (!values.password) errors.password = REQUIRED;
   else if (!PASSWORD_RULES.every((rule) => rule.test(values.password)))
     errors.password = 'Ο κωδικός δεν πληροί όλες τις προϋποθέσεις';
 
   if (!values.confirmPassword) errors.confirmPassword = REQUIRED;
-  else if (values.confirmPassword !== values.password) errors.confirmPassword = 'Οι κωδικοί δεν ταιριάζουν';
+  else if (values.confirmPassword !== values.password)
+    errors.confirmPassword = 'Οι κωδικοί δεν ταιριάζουν';
 
-  if (!values.email.trim()) errors.email = REQUIRED;
-  else if (!EMAIL_RE.test(values.email.trim())) errors.email = 'Μη έγκυρη διεύθυνση email';
+  const emailError = validateEmail(values.email);
+  if (emailError) errors.email = emailError;
 
-  if (!values.phone.trim()) errors.phone = REQUIRED;
-  else if (!PHONE_RE.test(values.phone.trim())) errors.phone = 'Μη έγκυρο τηλέφωνο (π.χ. +30 6912345678)';
+  const phoneError = validatePhone(values.phone, values.phoneCountry);
+  if (phoneError) errors.phone = phoneError;
 
   if (!values.vat.trim()) errors.vat = REQUIRED;
   else if (!VAT_RE.test(values.vat.trim())) errors.vat = 'Το ΑΦΜ αποτελείται από 9 ψηφία';
