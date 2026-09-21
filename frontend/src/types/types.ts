@@ -21,8 +21,21 @@ export interface Event {
   capacity: number | null;
   status: string | null;
   description: string | null;
-  // Δεν επιστρέφεται ακόμα από το backend (POST /events/{id}/media). Λίστα με URLs φωτογραφιών.
+  // URLs φωτογραφιών (πίνακας eventMedia), η πρώτη είναι το εξώφυλλο. Σχετικά paths, π.χ. /images/events/x.svg
   media?: string[];
+}
+
+export interface TicketType {
+  ticketTypeID: string;
+  name: string | null;
+  price: number | null;
+  available: number | null;
+}
+
+// GET /events/{eventID}
+export interface EventDetail extends Event {
+  categories: string[];
+  ticketTypes: TicketType[];
 }
 
 export interface PaginatedEvents {

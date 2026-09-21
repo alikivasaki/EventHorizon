@@ -3,6 +3,7 @@ import { AdminLayout } from '@/components/admin/AdminLayout';
 import { MainLayout } from '@/components/layout/MainLayout';
 import AdminCategories from '@/pages/admin/AdminCategories';
 import AdminUsers from '@/pages/admin/AdminUsers';
+import EventDetails from '@/pages/EventDetails';
 import Events from '@/pages/Events';
 import Home from '@/pages/Home';
 import Login from '@/pages/Login';
@@ -10,11 +11,6 @@ import Placeholder from '@/pages/Placeholder';
 import Register from '@/pages/Register';
 import RegisterPending from '@/pages/RegisterPending';
 
-const comingSoon = (title: string) => (
-  <Placeholder title={title} description="Η σελίδα αυτή δεν είναι ακόμα διαθέσιμη." />
-);
-
-// Τα placeholders αντικαθίστανται σταδιακά από τις πραγματικές σελίδες
 export function AppRoutes() {
   return (
     <Routes>
@@ -28,7 +24,7 @@ export function AppRoutes() {
           <Route path="categories" element={<AdminCategories />} />
         </Route>
         <Route path="events" element={<Events />} />
-        <Route path="events/:eventID" element={comingSoon('Λεπτομέρειες εκδήλωσης')} />
+        <Route path="events/:eventID" element={<EventDetails />} />
         <Route
           path="*"
           element={

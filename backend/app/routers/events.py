@@ -13,6 +13,7 @@ from ..models.user import User
 from ..models.ticketType import TicketType
 from ..models.category import Category
 from ..models.eventCategory import EventCategory
+from ..models.eventMedia import EventMedia
 from ..models.views import Views
 from ..models.booking import Booking
 from ..models.messages import Message
@@ -100,6 +101,21 @@ class EventOut(BaseModel):
     capacity: Optional[int]
     status: Optional[str]
     description: Optional[str]
+    media: List[str] = []   # URLs φωτογραφιών, η πρώτη είναι το εξώφυλλο (δεν είναι στήλη του Event, βλ. _with_media)
+
+# Τύπος εισιτηρίου όπως φαίνεται στη σελίδα του event
+class TicketTypeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    ticketTypeID: str
+    name: Optional[str]
+    price: Optional[float]
+    available: Optional[int]
+
+# Το event μαζί με τα ονόματα των κατηγοριών του και τους τύπους εισιτηρίων (GET /events/{eventID})
+class EventDetailOut(EventOut):
+    categories: List[str] = []
+    ticketTypes: List[TicketTypeOut] = []
 
 # Container για έναν σταθερό αριθμό event ανά σελίδα
 class PaginatedEvents(BaseModel):
@@ -118,6 +134,20 @@ class BookingOut(BaseModel):
     time: Optional[datetime]
     status: Optional[str]
     totalCost: Optional[float]
+
+# Μετατρέπει events (ORM) σε EventOut μαζί με τα URLs των φωτογραφιών τους, με ένα query για όλα
+def _with_media(events: List[Event], db: Session) -> List[EventOut]:
+    media: dict[str, List[str]] = {}
+    if events:
+        rows = (
+            db.query(EventMedia.eventID, EventMedia.url)
+            .filter(EventMedia.eventID.in_([e.eventID for e in events]))
+            .order_by(EventMedia.position.asc())
+            .all()
+        )
+        for event_id, url in rows:
+            media.setdefault(event_id, []).append(url)
+    return [EventOut.model_validate(e).model_copy(update={"media": media.get(e.eventID, [])}) for e in events]
 
 # Browse published events με προαιρετικά φίλτρα και pagination.
 @router.get("", response_model=PaginatedEvents)
@@ -186,7 +216,7 @@ def browse_events(
         .all()
     )
  
-    return PaginatedEvents(items=events, total=total, page=page, page_size=page_size)
+    return PaginatedEvents(items=_with_media(events, db), total=total, page=page, page_size=page_size)
 
 
 # Επιστρέφει όλα τα events φτιαγμένα απο τον current user
@@ -195,15 +225,16 @@ def get_my_events(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    return ( # ταξινομημένα ως προς την ημερομηνία έναρξης(startDateTime)
+    events = ( # ταξινομημένα ως προς την ημερομηνία έναρξης(startDateTime)
         db.query(Event)
         .filter(Event.organizerID == current_user.userID)
         .order_by(Event.startDateTime.desc())
         .all() 
     )
+    return _with_media(events, db)
 
 # Επιστρέφει συγκεκριμένο event με βάση το id
-@router.get("/{eventID}", response_model=EventOut)
+@router.get("/{eventID}", response_model=EventDetailOut)
 def get_event_detail(
     eventID: str,
     current_user: Optional[User] = Depends(get_current_user_optional),
@@ -226,8 +257,26 @@ def get_event_detail(
     if current_user:
         db.add(Views(viewID=str(uuid.uuid4()), userID=current_user.userID, eventID=eventID))
         db.commit()
- 
-    return event
+
+    category_names = [
+        name for (name,) in db.query(Category.name)
+        .join(EventCategory, EventCategory.categoryID == Category.categoryID)
+        .filter(EventCategory.eventID == eventID)
+        .order_by(Category.name.asc())
+        .all()
+    ]
+    ticket_types = (
+        db.query(TicketType)
+        .filter(TicketType.eventID == eventID)
+        .order_by(TicketType.price.asc())
+        .all()
+    )
+
+    return EventDetailOut(
+        **_with_media([event], db)[0].model_dump(),
+        categories=category_names,
+        ticketTypes=[TicketTypeOut.model_validate(t) for t in ticket_types],
+    )
 
 # Δημιουργεί καινούργιο event
 @router.post("", response_model=EventOut, status_code=status.HTTP_201_CREATED)
@@ -264,7 +313,7 @@ def create_event(
  
     db.commit()
     db.refresh(event)
-    return event
+    return _with_media([event], db)[0]
 
 # Κάνει update υπάρχον event
 @router.patch("/{eventID}", response_model=EventOut)
@@ -302,7 +351,7 @@ def update_event(
  
     db.commit()
     db.refresh(event)
-    return event
+    return _with_media([event], db)[0]
  
  
 # delete event άμα δεν είναι published
@@ -326,7 +375,7 @@ def delete_event(
  
     # Τα FKs δεν έχουν cascade, οπότε πρώτα σβήνονται οι γραμμές που δείχνουν στο event
     # (χωρίς bookings δεν υπάρχουν ούτε tickets). Όλα στο ίδιο transaction: αν κάτι αποτύχει, δεν σβήνεται τίποτα.
-    for model in (EventCategory, Views, TicketType, Message):
+    for model in (EventCategory, EventMedia, Views, TicketType, Message):
         db.query(model).filter(model.eventID == event.eventID).delete(synchronize_session=False)
 
     db.delete(event)
@@ -345,7 +394,7 @@ def publish_event(
     event.status = STATUS_PUBLISHED
     db.commit()
     db.refresh(event)
-    return event
+    return _with_media([event], db)[0]
  
 # cancel event
 @router.post("/{eventID}/cancel", response_model=EventOut)
@@ -359,7 +408,7 @@ def cancel_event(
  
     db.commit()
     db.refresh(event)
-    return event
+    return _with_media([event], db)[0]
  
 # Επιστρέφει όλα τα bookings για το συγκεκριμένο event
 @router.get("/{eventID}/bookings", response_model=List[BookingOut])
