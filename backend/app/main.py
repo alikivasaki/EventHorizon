@@ -1,11 +1,21 @@
 # ENDPOINTS
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI  
 from fastapi.responses import PlainTextResponse 
 import app.models  # noqa: F401  (κάνει register όλα τα models)
 from .routers import auth, admin, users, events, category, booking, ticketType, recommendations
 
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Εκπαίδευση του recommender στο startup + περιοδικά στο background
+    stop_training = recommendations.start_background_training()
+    yield
+    stop_training.set()
+
+
+app = FastAPI(lifespan=lifespan)
 
 app.include_router(auth.router) #to be filled after auth.py creation
 app.include_router(admin.router)
