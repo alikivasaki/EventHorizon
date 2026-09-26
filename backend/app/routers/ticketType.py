@@ -7,6 +7,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..dependencies import get_db, get_owned_event
+from ..event_status import EDITABLE_STATUSES
 from ..models.event import Event
 from ..models.ticketType import TicketType
 from ..models.ticket import Ticket
@@ -14,6 +15,15 @@ from ..models.ticket import Ticket
 
 
 router = APIRouter(prefix="/events/{eventID}/ticket-types", tags=["ticket-types"])
+
+
+def _ensure_editable(event: Event) -> None:
+    """Ακυρωμένη ή ολοκληρωμένη εκδήλωση δεν αλλάζει πια εισιτήρια."""
+    if event.status not in EDITABLE_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ticket types can only be changed on draft or published events",
+        )
 
 
 def _sold_count(ticket_type_id: str, db: Session) -> int:
@@ -83,6 +93,7 @@ def create_ticket_type(
     event: Event = Depends(get_owned_event),
     db: Session = Depends(get_db),
 ):
+    _ensure_editable(event)
     _validate_capacity(event, payload.quantity, db)
 
     ticket_type = TicketType(
@@ -106,6 +117,7 @@ def update_ticket_type(
     event: Event = Depends(get_owned_event),
     db: Session = Depends(get_db),
 ):
+    _ensure_editable(event)
     ticket_type = (
         db.query(TicketType)
         .filter(TicketType.ticketTypeID == ticketTypeID, TicketType.eventID == event.eventID)
@@ -146,6 +158,7 @@ def delete_ticket_type(
     event: Event = Depends(get_owned_event),
     db: Session = Depends(get_db),
 ):
+    _ensure_editable(event)
     ticket_type = (
         db.query(TicketType)
         .filter(TicketType.ticketTypeID == ticketTypeID, TicketType.eventID == event.eventID)

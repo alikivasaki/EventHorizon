@@ -4,10 +4,19 @@ import math
 import uuid
 
 from fastapi import APIRouter, Depends, Query, HTTPException, status
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from ..dependencies import get_db, get_current_user, get_current_user_optional, get_owned_event
+from ..dependencies import (
+    get_db, get_current_user, get_current_user_optional, get_owned_event, sweep_finished_events,
+)
+from ..event_status import (
+    EDITABLE_STATUSES, PUBLIC_STATUSES,
+    STATUS_CANCELLED, STATUS_COMPLETED, STATUS_DRAFT, STATUS_PUBLISHED,
+)
+from ..uploads import remove_event_uploads
+from .booking import BookingOut, to_booking_out
 from ..models.event import Event
 from ..models.user import User
 from ..models.ticketType import TicketType
@@ -20,11 +29,6 @@ from ..models.messages import Message
 
 
 router = APIRouter(prefix="/events", tags=["events"])
-
-# Iσως να γίνει enum
-STATUS_DRAFT = "DRAFT"
-STATUS_PUBLISHED = "PUBLISHED"
-STATUS_CANCELLED = "CANCELLED"
 
 
 # Ελέγχει ότι όλα τα categoryIDs που έστειλε ο client υπάρχουν όντως
@@ -51,9 +55,9 @@ class EventCreate(BaseModel):
     longitude: Optional[float] = None
     startDateTime: datetime
     endDateTime: datetime
-    capacity: Optional[int] = None
+    capacity: int = Field(gt=0)   # υποχρεωτική (Capacity του DTD)
     description: Optional[str] = None
-    categoryIDs: List[str] = []
+    categoryIDs: List[str] = Field(min_length=1)   # Category+ του DTD: τουλάχιστον μία κατηγορία
 
     @model_validator(mode="after")
     def end_after_start(self):
@@ -74,12 +78,11 @@ class EventUpdate(BaseModel):
     longitude: Optional[float] = None
     startDateTime: Optional[datetime] = None
     endDateTime: Optional[datetime] = None
-    capacity: Optional[int] = None
+    capacity: Optional[int] = Field(default=None, gt=0)
     description: Optional[str] = None
-    categoryIDs: Optional[List[str]] = None
+    categoryIDs: Optional[List[str]] = Field(default=None, min_length=1)
     # None -> δεν στάλθηκε, μην αγγίξεις τα categories
-    # [] -> στάλθηκε κενή λίστα, σβήσε όλα τα categories
-    # [...] -> αντικατέστησε το σύνολο των categories με αυτά
+    # [...] -> αντικατέστησε το σύνολο των categories με αυτά (πάντα τουλάχιστον μία, βλ. Category+ του DTD)
 
 
 # Ορίζει τη δομή ενός συμβάντος που επιστρέφεται από το API.
@@ -124,17 +127,6 @@ class PaginatedEvents(BaseModel):
     page: int
     page_size: int
 
-# Ορίζει τις πληροφορίες booking που επιστρέφονται από το API.
-class BookingOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
- 
-    bookingID: str
-    userID: Optional[str]
-    eventID: Optional[str]
-    time: Optional[datetime]
-    status: Optional[str]
-    totalCost: Optional[float]
-
 # Μετατρέπει events (ORM) σε EventOut μαζί με τα URLs των φωτογραφιών τους, με ένα query για όλα
 def _with_media(events: List[Event], db: Session) -> List[EventOut]:
     media: dict[str, List[str]] = {}
@@ -150,7 +142,7 @@ def _with_media(events: List[Event], db: Session) -> List[EventOut]:
     return [EventOut.model_validate(e).model_copy(update={"media": media.get(e.eventID, [])}) for e in events]
 
 # Browse published events με προαιρετικά φίλτρα και pagination.
-@router.get("", response_model=PaginatedEvents)
+@router.get("", response_model=PaginatedEvents, dependencies=[Depends(sweep_finished_events)])
 def browse_events(
     category: Optional[str] = None,
     title: Optional[str] = None,
@@ -220,7 +212,7 @@ def browse_events(
 
 
 # Επιστρέφει όλα τα events φτιαγμένα απο τον current user
-@router.get("/mine", response_model=List[EventOut])
+@router.get("/mine", response_model=List[EventOut], dependencies=[Depends(sweep_finished_events)])
 def get_my_events(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -234,7 +226,7 @@ def get_my_events(
     return _with_media(events, db)
 
 # Επιστρέφει συγκεκριμένο event με βάση το id
-@router.get("/{eventID}", response_model=EventDetailOut)
+@router.get("/{eventID}", response_model=EventDetailOut, dependencies=[Depends(sweep_finished_events)])
 def get_event_detail(
     eventID: str,
     current_user: Optional[User] = Depends(get_current_user_optional),
@@ -245,8 +237,9 @@ def get_event_detail(
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
 
-    # Τα DRAFT/CANCELLED events τα βλέπει μόνο ο organizer (ή admin), για τους υπόλοιπους δεν "υπάρχουν"
-    if event.status != STATUS_PUBLISHED:
+    # Τα DRAFT/CANCELLED events τα βλέπει μόνο ο organizer (ή admin), για τους υπόλοιπους δεν "υπάρχουν".
+    # Οι COMPLETED (έληξαν) παραμένουν ορατές σε όλους ως ιστορικό, αλλά δεν δέχονται κρατήσεις.
+    if event.status not in PUBLIC_STATUSES:
         can_see = current_user is not None and (
             current_user.userID == event.organizerID or current_user.isAdmin
         )
@@ -322,7 +315,15 @@ def update_event(
     event: Event = Depends(get_owned_event),
     db: Session = Depends(get_db),
 ):
+    if event.status not in EDITABLE_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only draft or published events can be edited",
+        )
+
     updates = payload.model_dump(exclude_unset=True) # Δεν αγγίζει τα πεδία που ο χρήστης δεν έβαλε τιμές (None)
+    if updates.get("capacity") is None:
+        updates.pop("capacity", None)   # η χωρητικότητα δεν σβήνεται, μόνο αλλάζει
 
     # τα categories δεν είναι column του Event, δεν περνάνε από setattr
     category_ids = updates.pop("categoryIDs", None)
@@ -338,9 +339,17 @@ def update_event(
             detail="endDateTime must be after startDateTime",
         )
 
+    # Το άθροισμα των ποσοτήτων των τύπων εισιτηρίων δεν πρέπει να ξεπερνά τη χωρητικότητα
+    if "capacity" in updates:
+        allocated = db.query(func.sum(TicketType.quantity)).filter(TicketType.eventID == event.eventID).scalar() or 0
+        if updates["capacity"] < allocated:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Capacity cannot be lower than the {allocated} tickets already allocated to ticket types",
+            )
+
     if category_ids is not None:
-        # Υπάρχει περίπτωση ο user απλά να βγάλει τα categories χωρίς να βάλει καινούργια, 
-        # διαφορετικό από το None που σημαίνει ότι ο user δεν άλλαξε τα categories
+        # None = ο user δεν άλλαξε τα categories (το κενό δεν γίνεται δεκτό, βλ. EventUpdate)
         _validate_category_ids(category_ids, db)
 
         # Διαγράφονται τα προηγούμενα categories ώστε να μπουν τα καινούργια άμα υπάρχουν
@@ -360,7 +369,7 @@ def delete_event(
     event: Event = Depends(get_owned_event),
     db: Session = Depends(get_db),
 ):
-    if event.status == STATUS_PUBLISHED:
+    if event.status in (STATUS_PUBLISHED, STATUS_COMPLETED):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Cannot delete a published event",
@@ -378,8 +387,10 @@ def delete_event(
     for model in (EventCategory, EventMedia, Views, TicketType, Message):
         db.query(model).filter(model.eventID == event.eventID).delete(synchronize_session=False)
 
+    event_id = event.eventID
     db.delete(event)
     db.commit()
+    remove_event_uploads(event_id)   # μετά το commit: αν αποτύχει η βάση, τα αρχεία μένουν
  
  
 # publish event
@@ -388,9 +399,19 @@ def publish_event(
     event: Event = Depends(get_owned_event),
     db: Session = Depends(get_db),
 ):
-    if event.status == STATUS_CANCELLED:
-        raise HTTPException(status_code=409, detail="Cannot publish a cancelled event")
- 
+    if event.status == STATUS_PUBLISHED:
+        return _with_media([event], db)[0]   # ήδη δημοσιευμένη
+    if event.status != STATUS_DRAFT:
+        raise HTTPException(status_code=409, detail=f"Cannot publish a {event.status.lower()} event")
+
+    # Μια εκδήλωση χρειάζεται κατηγορία, τύπο εισιτηρίου και μελλοντική λήξη για να δημοσιευτεί
+    if not db.query(EventCategory).filter(EventCategory.eventID == event.eventID).first():
+        raise HTTPException(status_code=409, detail="Cannot publish an event without a category")
+    if not db.query(TicketType).filter(TicketType.eventID == event.eventID).first():
+        raise HTTPException(status_code=409, detail="Cannot publish an event without at least one ticket type")
+    if event.endDateTime is not None and event.endDateTime < datetime.now():
+        raise HTTPException(status_code=409, detail="Cannot publish an event that has already ended")
+
     event.status = STATUS_PUBLISHED
     db.commit()
     db.refresh(event)
@@ -402,27 +423,36 @@ def cancel_event(
     event: Event = Depends(get_owned_event),
     db: Session = Depends(get_db),
 ):
-    already_cancelled = event.status == STATUS_CANCELLED
+    if event.status == STATUS_CANCELLED:
+        return _with_media([event], db)[0]   # ήδη ακυρωμένη, δεν στέλνονται ξανά μηνύματα
+    # Η ακύρωση αφορά δημοσιευμένη εκδήλωση: ένα draft απλά διαγράφεται, μια ολοκληρωμένη δεν ακυρώνεται
+    if event.status != STATUS_PUBLISHED:
+        raise HTTPException(status_code=409, detail=f"Cannot cancel a {event.status.lower()} event")
+
     event.status = STATUS_CANCELLED
 
-    # Ενημέρωση κάθε χρήστη που έχει booking (μία φορά, ακόμα κι αν το cancel ξανακληθεί)
-    if not already_cancelled:
-        attendee_ids = [
-            user_id for (user_id,) in db.query(Booking.userID)
-            .filter(Booking.eventID == event.eventID, Booking.userID != event.organizerID)
-            .distinct()
-            .all()
-        ]
-        now = datetime.now()
-        for user_id in attendee_ids:
-            db.add(Message(
-                eventID=event.eventID,
-                from_userID=event.organizerID,
-                to_userID=user_id,
-                text=f"Η εκδήλωση «{event.title or 'χωρίς τίτλο'}» ακυρώθηκε από τον διοργανωτή.",
-                sentAt=now,
-                isRead=False,
-            ))
+    # Ενημέρωση κάθε χρήστη που έχει booking, και σήμανση των κρατήσεων ως ακυρωμένες
+    # (οι κρατήσεις μένουν αποθηκευμένες για ιστορικότητα, η εκφώνηση το αφήνει στον σχεδιασμό)
+    attendee_ids = [
+        user_id for (user_id,) in db.query(Booking.userID)
+        .filter(Booking.eventID == event.eventID, Booking.userID != event.organizerID)
+        .distinct()
+        .all()
+    ]
+    now = datetime.now()
+    for user_id in attendee_ids:
+        db.add(Message(
+            eventID=event.eventID,
+            from_userID=event.organizerID,
+            to_userID=user_id,
+            text=f"Η εκδήλωση «{event.title or 'χωρίς τίτλο'}» ακυρώθηκε από τον διοργανωτή.",
+            sentAt=now,
+            isRead=False,
+        ))
+
+    db.query(Booking).filter(Booking.eventID == event.eventID).update(
+        {Booking.status: "CANCELLED"}, synchronize_session=False
+    )
 
     db.commit()
     db.refresh(event)
@@ -434,4 +464,10 @@ def get_event_bookings(
     event: Event = Depends(get_owned_event),
     db: Session = Depends(get_db),
 ):
-    return db.query(Booking).filter(Booking.eventID == event.eventID).all()
+    bookings = (
+        db.query(Booking)
+        .filter(Booking.eventID == event.eventID)
+        .order_by(Booking.time.desc())
+        .all()
+    )
+    return to_booking_out(bookings, db)

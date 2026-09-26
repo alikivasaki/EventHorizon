@@ -1,12 +1,14 @@
-from typing import List
+from typing import List, Optional
 from datetime import datetime
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from ..dependencies import get_db, get_current_user
+from ..dependencies import get_db, get_current_user, sweep_finished_events
+from ..event_status import STATUS_COMPLETED, STATUS_PUBLISHED
 from ..models.event import Event
 from ..models.ticketType import TicketType
 from ..models.booking import Booking
@@ -33,9 +35,62 @@ class BookingOut(BaseModel):
     time: datetime
     status: str
     totalCost: float
+    # Τα παρακάτω δεν είναι στήλες του Booking, βγαίνουν από τα tickets (βλ. to_booking_out).
+    # Μια κράτηση αφορά έναν τύπο εισιτηρίου (TicketTypeRef) και ένα πλήθος (NumberOfTickets).
+    ticketTypeID: Optional[str] = None
+    ticketTypeName: Optional[str] = None
+    numberOfTickets: int = 0
+    attendeeUsername: Optional[str] = None
+    eventTitle: Optional[str] = None
 
 
-@router.post("/events/{eventID}/bookings", response_model=BookingOut, status_code=status.HTTP_201_CREATED)
+def to_booking_out(bookings: List[Booking], db: Session) -> List[BookingOut]:
+    """Booking (ORM) -> BookingOut, με ένα query ανά σχετικό πίνακα για όλες τις κρατήσεις μαζί."""
+    if not bookings:
+        return []
+
+    booking_ids = [b.bookingID for b in bookings]
+    ticket_rows = (
+        db.query(Ticket.bookingID, Ticket.ticketTypeID, func.count(Ticket.ticketID))
+        .filter(Ticket.bookingID.in_(booking_ids))
+        .group_by(Ticket.bookingID, Ticket.ticketTypeID)
+        .all()
+    )
+    tickets = {booking_id: (type_id, count) for booking_id, type_id, count in ticket_rows}
+
+    type_names = dict(
+        db.query(TicketType.ticketTypeID, TicketType.name)
+        .filter(TicketType.ticketTypeID.in_({type_id for type_id, _ in tickets.values()}))
+        .all()
+    ) if tickets else {}
+    usernames = dict(
+        db.query(User.userID, User.username).filter(User.userID.in_({b.userID for b in bookings})).all()
+    )
+    event_titles = dict(
+        db.query(Event.eventID, Event.title).filter(Event.eventID.in_({b.eventID for b in bookings})).all()
+    )
+
+    result = []
+    for b in bookings:
+        type_id, count = tickets.get(b.bookingID, (None, 0))
+        result.append(
+            BookingOut.model_validate(b).model_copy(update={
+                "ticketTypeID": type_id,
+                "ticketTypeName": type_names.get(type_id),
+                "numberOfTickets": count,
+                "attendeeUsername": usernames.get(b.userID),
+                "eventTitle": event_titles.get(b.eventID),
+            })
+        )
+    return result
+
+
+@router.post(
+    "/events/{eventID}/bookings",
+    response_model=BookingOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(sweep_finished_events)],
+)
 def create_booking(
     eventID: str,
     payload: BookingCreate,
@@ -46,7 +101,13 @@ def create_booking(
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
 
-    if event.status != "PUBLISHED":
+    if event.status == STATUS_COMPLETED or (event.endDateTime is not None and event.endDateTime < datetime.now()):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot book tickets for an event that has already ended",
+        )
+
+    if event.status != STATUS_PUBLISHED:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Cannot book tickets for an event that is not published",
@@ -99,7 +160,7 @@ def create_booking(
 
     db.commit()
     db.refresh(booking)
-    return booking
+    return to_booking_out([booking], db)[0]
 
 
 @router.get("/bookings/mine", response_model=List[BookingOut])
@@ -107,12 +168,13 @@ def get_my_bookings(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return (
+    bookings = (
         db.query(Booking)
         .filter(Booking.userID == current_user.userID)
         .order_by(Booking.time.desc())
         .all()
     )
+    return to_booking_out(bookings, db)
 
 
 @router.get("/bookings/{bookingID}", response_model=BookingOut)
@@ -131,4 +193,4 @@ def get_booking_detail(
             detail="This booking does not belong to you",
         )
 
-    return booking
+    return to_booking_out([booking], db)[0]

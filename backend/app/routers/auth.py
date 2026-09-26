@@ -13,7 +13,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from jose import jwt
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, field_validator
 from sqlalchemy.orm import Session
  
 from ..dependencies import get_db
@@ -38,17 +38,29 @@ class RegisterRequest(BaseModel):
     # Ταυτότητα χρήστη
     name: str
     surname: str
-    vat: str | None = None  
+    vat: str   # υποχρεωτικό (ΑΦΜ)
 
     # Επικοινωνία
     email: EmailStr
-    phone: str | None = None  # σκέφτομαι ότι εφόσον έχω το mail, να μπει προαιρετικό. Εκτός κι αν επιλέξουμε 2FAuth
+    phone: str   # υποχρεωτικό (τηλέφωνο επικοινωνίας, βλ. εκφώνηση)
 
     # Τοποθεσία
     city: str
     country: str
     address: str | None = None
     geolocation: GeoLocation | None = None
+
+    # Το ΑΦΜ και το τηλέφωνο είναι υποχρεωτικά: δεν δεχόμαστε κενό ή μόνο κενά. Τα μέγιστα μήκη είναι
+    # αυτά των στηλών (app/models/user.py), ώστε να μην κόβεται σιωπηλά η τιμή στη βάση.
+    @field_validator("vat", "phone")
+    @classmethod
+    def required_and_short(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("must not be empty")
+        if len(value) > 20:
+            raise ValueError("must be at most 20 characters")
+        return value
 
     # ΓΕΝΙΚΕΣ ΣΗΜΕΙΩΣΕΙΣ
     # 1. το password confirmation θα γίνεται μέσω React (UI) επιτόπου

@@ -14,6 +14,7 @@ from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
 from .core.database import SessionLocal 
+from .event_status import complete_finished_events
 from .models import User, Event      # SQLAlchemy models
 
 
@@ -97,6 +98,14 @@ def require_admin(current_user: User = Depends(get_current_user)) -> User:
 
 
 # ---------------------------------------------------------------------------
+# Οι δημοσιευμένες εκδηλώσεις που έχουν λήξει γίνονται COMPLETED (βλ. event_status.py).
+# Προστίθεται ως dependency στα endpoints που διαβάζουν ή αλλάζουν την κατάσταση μιας εκδήλωσης.
+# ---------------------------------------------------------------------------
+def sweep_finished_events(db: Session = Depends(get_db)) -> None:
+    complete_finished_events(db)
+
+
+# ---------------------------------------------------------------------------
 # JWT + ownership πάνω σε event (endpoints με Auth = "JWT+own")
 # ---------------------------------------------------------------------------
 def get_owned_event(
@@ -104,6 +113,7 @@ def get_owned_event(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Event:
+    complete_finished_events(db)   # ώστε να μην ενεργήσει ο διοργανωτής πάνω σε ξεπερασμένη κατάσταση
     event = db.query(Event).filter(Event.eventID == eventID).first()
     if event is None:
         raise HTTPException(status_code=404, detail="Event not found")

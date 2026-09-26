@@ -2,7 +2,7 @@
 #   COMPLETED
 #
 ######################################################################
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Float
+from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, Float
 import uuid
 from .base import Base
 
@@ -30,6 +30,6 @@ class Event(Base):
     capacity = Column(Integer)
 
     status = Column(String(50))
-    description = Column(String(255))
+    description = Column(Text)   #πλήρης περιγραφή (η εκφώνηση δεν βάζει όριο μεγέθους)
     
     # media =
