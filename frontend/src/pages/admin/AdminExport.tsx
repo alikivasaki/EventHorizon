@@ -10,9 +10,9 @@ import type { ExportFormat } from '@/types/types';
 import { ApiError } from '@/services/api';
 import { describeApiError } from '@/utils/apiErrors';
 
-const FORMATS: { id: ExportFormat; label: string; hint: string }[] = [
-  { id: 'xml', label: 'XML', hint: 'Σύμφωνα με το DTD της εκφώνησης (το DTD περιλαμβάνεται στο αρχείο).' },
-  { id: 'json', label: 'JSON', hint: 'Η ίδια δομή σε JSON.' },
+const FORMATS: { id: ExportFormat; label: string }[] = [
+  { id: 'xml', label: 'XML' },
+  { id: 'json', label: 'JSON' },
 ];
 
 // Εξαγωγή των εκδηλώσεων (όλων ή ενός χρήστη) σε XML ή JSON
@@ -65,13 +65,10 @@ export default function AdminExport() {
 
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Μορφή</legend>
-        {FORMATS.map(({ id, label, hint }) => (
-          <label key={id} className="flex cursor-pointer items-start gap-2 text-sm">
-            <input type="radio" name="format" className="mt-1 accent-primary" checked={format === id} onChange={() => setFormat(id)} />
-            <span>
-              <span className="font-medium">{label}</span>
-              <span className="block text-muted-foreground">{hint}</span>
-            </span>
+        {FORMATS.map(({ id, label }) => (
+          <label key={id} className="flex cursor-pointer items-center gap-2 text-sm">
+            <input type="radio" name="format" className="accent-primary" checked={format === id} onChange={() => setFormat(id)} />
+            <span className="font-medium">{label}</span>
           </label>
         ))}
       </fieldset>

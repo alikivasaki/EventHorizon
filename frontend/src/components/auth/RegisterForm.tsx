@@ -10,8 +10,9 @@ import { useUsernameAvailability } from '@/hooks/useUsernameAvailability';
 import { register } from '@/services/authService';
 import type { PlaceResult, RegisterPayload } from '@/types/types';
 import { getRegisterError } from '@/utils/authErrors';
-import { DEFAULT_PHONE_COUNTRY, dialCodeOf } from '@/utils/countryCodes';
+import { composePhone, DEFAULT_PHONE_COUNTRY } from '@/utils/countryCodes';
 import {
+  PHONE_INVALID_CHARS,
   REQUIRED_REGISTER_FIELDS,
   validateRegister,
   type FieldErrors,
@@ -52,8 +53,7 @@ function toPayload(v: RegisterValues): RegisterPayload {
     surname: v.surname.trim(),
     vat: v.vat.trim(),
     email: v.email.trim(),
-    // Αποθηκεύεται στο user.phone ως "<κωδικός χώρας> <αριθμός>", π.χ. "+30 6912345678"
-    phone: `${dialCodeOf(v.phoneCountry)} ${v.phone.trim()}`,
+    phone: composePhone(v.phoneCountry, v.phone),
     city: v.city.trim(),
     country: v.country.trim(),
     address: v.address.trim(),
@@ -126,7 +126,7 @@ export function RegisterForm() {
     // Το ΑΦΜ δέχεται μόνο ψηφία, το τηλέφωνο ψηφία, κενά και παύλες
     const cleaners: Partial<Record<keyof RegisterValues, RegExp>> = {
       vat: /\D/g,
-      phone: /[^\d\s-]/g,
+      phone: PHONE_INVALID_CHARS,
     };
     const cleaner = cleaners[name];
     setField(name, cleaner ? e.target.value.replace(cleaner, '') : e.target.value);

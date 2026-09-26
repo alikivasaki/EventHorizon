@@ -80,6 +80,9 @@ export function validateEmail(value: string): string | undefined {
   if (!EMAIL_RE.test(email)) return 'Μη έγκυρη διεύθυνση email';
 }
 
+// Τα χαρακτήρες που δεν επιτρέπονται στο πεδίο του τηλεφώνου (επιτρέπονται ψηφία, κενά και παύλες)
+export const PHONE_INVALID_CHARS = /[^\d\s-]/g;
+
 // Το τηλέφωνο είναι υποχρεωτικό. Αποθηκεύεται ως "<κωδικός χώρας> <αριθμός>", π.χ. "+30 6912345678"
 export function validatePhone(value: string, countryIso: string): string | undefined {
   const national = value.trim();

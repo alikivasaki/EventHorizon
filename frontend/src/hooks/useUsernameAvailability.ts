@@ -21,11 +21,15 @@ interface ForcedCheck {
  * Έλεγχος username. Το `status` ενημερώνεται live (όταν ο χρήστης σταματήσει να πληκτρολογεί).
  * Το `check()` δίνει οριστική απάντηση: αν ο live έλεγχος δεν έχει τελειώσει ή απέτυχε, ρωτά
  * τον server τώρα, ώστε το "Συνέχεια" να μη χρειάζεται να μαντεύει.
+ *
+ * `ownUsername`: το τρέχον username ενός ήδη εγγεγραμμένου χρήστη (προφίλ). Δεν ελέγχεται, γιατί ο server
+ * θα το έβρισκε πιασμένο από τον ίδιο.
  */
-export function useUsernameAvailability(username: string) {
+export function useUsernameAvailability(username: string, ownUsername?: string) {
   const current = username.trim();
+  const isOwn = current === ownUsername;
   const debounced = useDebouncedValue(current, 500);
-  const isCheckable = validateUsername(debounced) === undefined;
+  const isCheckable = validateUsername(debounced) === undefined && debounced !== ownUsername;
   const requestRef = useRef<AbortController | null>(null);
   const [forced, setForced] = useState<ForcedCheck | null>(null);
   const [retries, setRetries] = useState({ username: '', count: 0 });
@@ -40,7 +44,7 @@ export function useUsernameAvailability(username: string) {
   );
 
   let liveStatus: AvailabilityStatus;
-  if (validateUsername(current) !== undefined) liveStatus = 'idle';
+  if (isOwn || validateUsername(current) !== undefined) liveStatus = 'idle';
   // Το αποτέλεσμα ισχύει μόνο για την τιμή που ελέγχθηκε, όχι για ό,τι πληκτρολογήθηκε μετά
   else if (current !== debounced || isLoading) liveStatus = 'checking';
   else if (error) liveStatus = attempt < MAX_AUTO_RETRIES ? 'checking' : 'unknown';
@@ -65,7 +69,7 @@ export function useUsernameAvailability(username: string) {
   const status = !isConclusive && forced?.username === current ? forced.status : liveStatus;
 
   const check = useCallback(async (): Promise<AvailabilityStatus> => {
-    if (validateUsername(current) !== undefined) return 'idle';
+    if (isOwn || validateUsername(current) !== undefined) return 'idle';
     if (isConclusive) return liveStatus;
 
     requestRef.current?.abort();
@@ -82,7 +86,7 @@ export function useUsernameAvailability(username: string) {
       setForced({ username: current, status: 'unknown' });
       return 'unknown';
     }
-  }, [current, isConclusive, liveStatus]);
+  }, [current, isOwn, isConclusive, liveStatus]);
 
   return { status, check, retry };
 }

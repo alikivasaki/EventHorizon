@@ -121,6 +121,8 @@ export interface AvailabilityResponse {
 export interface UserProfile {
   userID: string;
   username: string | null;
+  name: string | null;
+  surname: string | null;
   vat: string | null;
   email: string;
   phone: string | null;
@@ -129,6 +131,28 @@ export interface UserProfile {
   address: string | null;
   geolocation: GeoLocation | null;
   isAdmin: boolean;
+}
+
+// PATCH /users/my-profile: στέλνονται μόνο τα πεδία που αλλάζουν
+export interface EditProfilePayload {
+  username?: string;
+  email?: string;
+  phone?: string;
+  city?: string;
+  country?: string;
+  address?: string;
+  geolocation?: GeoLocation;
+}
+
+export interface ProfileChange {
+  element: string;
+  old: string | GeoLocation | null;
+  new: string | GeoLocation;
+}
+
+export interface EditProfileResponse {
+  userID: string;
+  changes: ProfileChange[];
 }
 
 export type OnBoardingStatus = 'PENDING' | 'APPROVED' | 'REJECTED';

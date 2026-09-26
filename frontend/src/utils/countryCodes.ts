@@ -77,3 +77,19 @@ export function dialCodeOf(iso: string): string {
 export function flagOf(iso: string): string {
   return String.fromCodePoint(...[...iso.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
 }
+
+// Το τηλέφωνο αποθηκεύεται στο user.phone ως "<κωδικός χώρας> <αριθμός>", π.χ. "+30 6912345678"
+export function composePhone(countryIso: string, national: string): string {
+  return `${dialCodeOf(countryIso)} ${national.trim()}`;
+}
+
+// Οι κωδικοί με το μακρύτερο πρόθεμα πρώτοι, ώστε π.χ. το "+357" να μη διαβαστεί ως "+35"
+const DIAL_CODES_LONGEST_FIRST = [...COUNTRY_CODES].sort((a, b) => b.dial.length - a.dial.length);
+
+// Το αντίστροφο του composePhone. Αν ο κωδικός δεν αναγνωρίζεται, ο αριθμός μένει ως έχει με την προεπιλεγμένη χώρα.
+export function splitPhone(phone: string | null): { countryIso: string; national: string } {
+  const value = (phone ?? '').trim();
+  const country = DIAL_CODES_LONGEST_FIRST.find((c) => value.startsWith(c.dial));
+  if (!country) return { countryIso: DEFAULT_PHONE_COUNTRY, national: value };
+  return { countryIso: country.iso, national: value.slice(country.dial.length).trim() };
+}

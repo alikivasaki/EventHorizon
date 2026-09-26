@@ -4,7 +4,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from jose import jwt
-from pydantic import BaseModel, EmailStr, ConfigDict
+from pydantic import BaseModel, EmailStr, ConfigDict, Field, field_validator
 from sqlalchemy.orm import Session
 
 from ..dependencies import get_db, get_current_user
@@ -22,14 +22,21 @@ router = APIRouter(prefix="/users", tags=["users"])
 #   REQUESTS
 #-----------------------------------------------------------
 # PATCH /users/my-profile/{editElement} REQUEST
+# Τα πεδία που στέλνονται αλλάζουν, όσα λείπουν μένουν όπως είναι. Τα μέγιστα μήκη είναι των στηλών (models/user.py)
+# και κανένα πεδίο δεν γίνεται κενό (το τηλέφωνο, η πόλη και η χώρα είναι υποχρεωτικά από την εγγραφή).
 class editElement(BaseModel):
-    username: str | None = None
-    email: EmailStr | None = None
-    phone: str | None = None 
-    city: str | None = None
-    country: str | None = None
-    address: str | None = None 
+    username: str | None = Field(default=None, min_length=1, max_length=255)
+    email: EmailStr | None = Field(default=None, max_length=50)
+    phone: str | None = Field(default=None, min_length=1, max_length=20)
+    city: str | None = Field(default=None, min_length=1, max_length=50)
+    country: str | None = Field(default=None, min_length=1, max_length=50)
+    address: str | None = Field(default=None, min_length=1, max_length=100)
     geolocation: GeoLocation | None = None
+
+    @field_validator("username", "phone", "city", "country", "address", mode="before")
+    @classmethod
+    def strip_text(cls, value):
+        return value.strip() if isinstance(value, str) else value
 
 
 
@@ -42,6 +49,8 @@ class UserProfile(BaseModel):
 
     userID: str   #το frontend το χρειάζεται για να ξέρει ποια events/μηνύματα είναι δικά του
     username: str | None = None
+    name: str | None = None
+    surname: str | None = None
     #πρέπει με κάποιο τρόπο να μπει και το password στο παιχνίδι
     vat: str | None = None
     email: EmailStr
@@ -87,6 +96,8 @@ def myProfile(
     return UserProfile(
         userID = current_user.userID,
         username = current_user.username,
+        name = current_user.name,
+        surname = current_user.surname,
         vat = current_user.vat,
         email = current_user.email,
         phone = current_user.phone,

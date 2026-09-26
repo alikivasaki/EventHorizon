@@ -26,7 +26,7 @@ interface Confirmation {
 
 // Εισιτήρια της εκδήλωσης: λίστα για όλους, και φόρμα κράτησης με επιβεβαίωση για εγγεγραμμένους χρήστες
 export function BookingPanel({ event, onBooked }: { event: EventDetail; onBooked?: () => void }) {
-  const { isAuthenticated, isProfileLoading, userID } = useAuth();
+  const { isAuthenticated, isProfileLoading, isAdmin, userID } = useAuth();
   // Τοπικό αντίγραφο, ώστε μετά από κράτηση να φαίνονται αμέσως τα νέα διαθέσιμα
   const [ticketTypes, setTicketTypes] = useState<TicketType[]>(event.ticketTypes);
   const [selectedID, setSelectedID] = useState<string | null>(
@@ -45,6 +45,16 @@ export function BookingPanel({ event, onBooked }: { event: EventDetail; onBooked
             {NOT_BOOKABLE_NOTICES[event.status]}
           </p>
         )}
+      </>
+    );
+  }
+
+  // Ο διαχειριστής της εφαρμογής δεν κάνει κρατήσεις
+  if (isAdmin) {
+    return (
+      <>
+        <TicketTypesList ticketTypes={ticketTypes} />
+        <p className="text-center text-sm text-muted-foreground">Οι κρατήσεις γίνονται από τους χρήστες της εφαρμογής.</p>
       </>
     );
   }

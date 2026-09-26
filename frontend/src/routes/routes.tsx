@@ -16,6 +16,7 @@ import MessageCompose from '@/pages/MessageCompose';
 import MessageDetail from '@/pages/MessageDetail';
 import Messages from '@/pages/Messages';
 import MyBookings from '@/pages/MyBookings';
+import Profile from '@/pages/Profile';
 import Placeholder from '@/pages/Placeholder';
 import Register from '@/pages/Register';
 import RegisterPending from '@/pages/RegisterPending';
@@ -35,6 +36,7 @@ export function AppRoutes() {
         </Route>
         <Route element={<RequireAuth />}>
           <Route path="bookings" element={<MyBookings />} />
+          <Route path="profile" element={<Profile />} />
           <Route path="manage" element={<MyEvents />} />
           <Route path="manage/new" element={<EventCreate />} />
           <Route path="manage/:eventID" element={<EventManage />} />
