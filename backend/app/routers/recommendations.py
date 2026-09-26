@@ -14,19 +14,32 @@ from ..models.user import User
 from ..models.event import Event
 from ..models.booking import Booking
 from ..models.views import Views
-from ..recommender.bmf import BiasedMatrixFactorization
+from ..recommender.bmf import BiasedMatrixFactorization, TrainingDivergedError
 from .events import EventOut, _with_media  # ίδιο response schema (με φωτογραφίες) με τα events endpoints
 
 
 router = APIRouter(tags=["recommendations"])
 
 BOOKING_RATING = 1.0
-VIEW_ONLY_RATING = 0.5
 DEFAULT_TOP_N = 10
 NEGATIVE_RATING = 0.0
-NEGATIVES_PER_POSITIVE = 3  # πόσα "αρνητικά" events δειγματίζονται ανά θετικό interaction
 MIN_INTERACTIONS_TO_TRAIN = 5  # κάτω από αυτό, δεν έχει νόημα MF
 RETRAIN_INTERVAL_SECONDS = 10 * 60  # περιοδικό retrain στο background
+
+# Υπερπαράμετροι του recommender. Επιλέχθηκαν με tuning πάνω στο dataset της
+# εκφώνησης (`python -m app.recommender.evaluate --dataset --tune ...`):
+# επιλογή με validation set, μέτρηση σε ξεχωριστό test set.
+# Αποτέλεσμα στο dataset (5 splits, test): HitRate@10 = 26.1% (39.3% στα events
+# που έχουν ιστορικό), έναντι 10.5% των "δημοφιλών events" και 0.1% της τύχης.
+TRAINING_PARAMS = {
+    "n_factors": 64,               # διαστάσεις των latent vectors P/Q
+    "n_epochs": 100,               # περάσματα SGD πάνω στα δεδομένα
+    "lr": 0.1,                     # learning rate του SGD
+    "reg": 0.01,                   # L2 regularization
+    "negatives_per_positive": 15,  # "αρνητικά" events ανά θετικό interaction
+    "view_rating": 1.0,            # rating ενός view χωρίς booking (booking = 1.0)
+    "batch_size": 256,             # δείγματα ανά ενημέρωση του mini-batch SGD
+}
 
 
 class _ModelState:
@@ -46,7 +59,7 @@ class _ModelState:
 _state = _ModelState()
 
 
-def _build_interactions(db: Session):
+def _build_interactions(db: Session, view_rating: float = TRAINING_PARAMS["view_rating"]):
     booking_rows = (
         db.query(Booking.userID, Booking.eventID)
         .filter(Booking.status != "CANCELLED")
@@ -59,31 +72,65 @@ def _build_interactions(db: Session):
     view_pairs = {(u, e) for u, e in view_rows if u and e}
 
     rows = [(u, e, BOOKING_RATING) for (u, e) in booking_pairs]
-    rows += [(u, e, VIEW_ONLY_RATING) for (u, e) in (view_pairs - booking_pairs)]
+    rows += [(u, e, view_rating) for (u, e) in (view_pairs - booking_pairs)]
     return rows
 
 
-def _add_negative_samples(rows, all_event_ids, rng):
-    """Προσθέτει για κάθε χρήστη NEGATIVES_PER_POSITIVE * (#θετικά) τυχαία
-    events που ΔΕΝ έχει δει/κλείσει, με rating 0.
+def _make_negative_sampler(users, items, n_items, negatives_per_positive):
+    """Επιστρέφει συνάρτηση που σε κάθε epoch διαλέγει, για κάθε θετικό
+    interaction του χρήστη, `negatives_per_positive` τυχαία events που ΔΕΝ
+    έχει δει/κλείσει, με rating 0.
 
-    Χωρίς αυτό όλα τα ratings είναι θετικά (1.0 / 0.5), οπότε το μοντέλο
-    μαθαίνει απλώς να προβλέπει ~1 για όλα και δεν ξεχωρίζει τις προτιμήσεις
-    κάθε χρήστη (implicit feedback: "δεν αλληλεπίδρασε" ≈ "μάλλον δεν ενδιαφέρεται")."""
-    positives: Dict[str, set] = {}
-    for u, e, _ in rows:
-        positives.setdefault(u, set()).add(e)
+    Χωρίς αυτό όλα τα ratings είναι θετικά (1.0 / view_rating), οπότε το
+    μοντέλο μαθαίνει απλώς να προβλέπει ~1 για όλα και δεν ξεχωρίζει τις
+    προτιμήσεις κάθε χρήστη (implicit feedback: "δεν αλληλεπίδρασε" ≈
+    "μάλλον δεν ενδιαφέρεται")."""
+    # Κάθε ζευγάρι (user, item) κωδικοποιείται σε έναν ακέραιο, ώστε ο έλεγχος
+    # "είναι θετικό;" να γίνεται διανυσματικά με np.isin
+    pos_keys = np.unique(users.astype(np.int64) * n_items + items)
+    neg_users = np.repeat(users, negatives_per_positive)
 
-    all_events = list(all_event_ids)
-    negatives = []
-    for u, pos in positives.items():
-        candidates = [e for e in all_events if e not in pos]
-        k = min(len(candidates), NEGATIVES_PER_POSITIVE * len(pos))
-        if k == 0:
-            continue
-        for idx in rng.choice(len(candidates), size=k, replace=False):
-            negatives.append((u, candidates[int(idx)], NEGATIVE_RATING))
-    return rows + negatives
+    def sample(rng):
+        neg_items = rng.integers(0, n_items, size=len(neg_users))
+        # Όσα έπεσαν πάνω σε θετικά ξαναδιαλέγονται (είναι λίγα, αφού τα
+        # δεδομένα είναι αραιά)· ό,τι μείνει μετά από 5 γύρους πετιέται
+        for _ in range(5):
+            clash = np.isin(neg_users.astype(np.int64) * n_items + neg_items, pos_keys)
+            if not clash.any():
+                break
+            neg_items[clash] = rng.integers(0, n_items, size=int(clash.sum()))
+        keep = ~np.isin(neg_users.astype(np.int64) * n_items + neg_items, pos_keys)
+        return neg_users[keep], neg_items[keep], np.full(int(keep.sum()), NEGATIVE_RATING)
+
+    return sample
+
+
+def fit_model(rows, event_ids, params: dict, seed: int = 42):
+    """Εκπαιδεύει ένα BMF πάνω σε θετικά interactions (user, event, rating).
+    Κοινό για τον server (train_model) και το offline evaluation (evaluate.py),
+    ώστε να αξιολογείται ακριβώς ο ίδιος κώδικας που τρέχει στην παραγωγή.
+    Επιστρέφει (model, user_to_idx, event_to_idx)."""
+    user_ids = sorted({u for u, _, _ in rows})
+    user_to_idx = {uid: idx for idx, uid in enumerate(user_ids)}
+    event_to_idx = {eid: idx for idx, eid in enumerate(event_ids)}
+
+    users = np.array([user_to_idx[u] for u, _, _ in rows])
+    items = np.array([event_to_idx[e] for _, e, _ in rows])
+    ratings = np.array([r for _, _, r in rows], dtype=np.float64)
+
+    model = BiasedMatrixFactorization(
+        n_users=len(user_to_idx), n_items=len(event_to_idx),
+        n_factors=params["n_factors"], seed=seed,
+    )
+    model.fit(
+        (users, items, ratings),
+        n_epochs=params["n_epochs"], lr=params["lr"], reg=params["reg"],
+        batch_size=params["batch_size"], seed=seed, verbose=False,
+        negative_sampler=_make_negative_sampler(
+            users, items, len(event_to_idx), params["negatives_per_positive"],
+        ),
+    )
+    return model, user_to_idx, event_to_idx
 
 
 def train_model(db: Session) -> dict:
@@ -112,28 +159,15 @@ def _train_model_locked(db: Session) -> dict:
     # Ο κατάλογος items περιλαμβάνει ΟΛΑ τα published events (όχι μόνο όσα
     # έχουν interactions), ώστε να μπορούν να δειγματιστούν ως αρνητικά.
     published_ids = {e for (e,) in db.query(Event.eventID).filter(Event.status == "PUBLISHED").all()}
-    user_ids = sorted({u for u, _, _ in rows})
     event_ids = sorted({e for _, e, _ in rows} | published_ids)
     n_positive = len(rows)
-    rows = _add_negative_samples(rows, event_ids, np.random.default_rng(42))
-    user_to_idx = {uid: idx for idx, uid in enumerate(user_ids)}
-    event_to_idx = {eid: idx for idx, eid in enumerate(event_ids)}
-
-    users = np.array([user_to_idx[u] for u, _, _ in rows])
-    items = np.array([event_to_idx[e] for _, e, _ in rows])
-    ratings = np.array([r for _, _, r in rows], dtype=np.float64)
-
-    model = BiasedMatrixFactorization(
-        n_users=len(user_to_idx), n_items=len(event_to_idx), n_factors=10,
-    )
-    # Υπερπαράμετροι επιλεγμένοι με πείραμα σε συνθετικά δεδομένα (2 ομάδες
-    # χρηστών με διαφορετικά ενδιαφέροντα): ~89% των top-3 στη σωστή ομάδα,
-    # έναντι ~33% (επίπεδο τύχης) χωρίς negative sampling.
-    model.fit(
-        (users, items, ratings),
-        n_epochs=100, lr=0.05, reg=0.05,
-        verbose=False,
-    )
+    try:
+        model, user_to_idx, event_to_idx = fit_model(rows, event_ids, TRAINING_PARAMS)
+    except TrainingDivergedError as exc:
+        # Το προηγούμενο μοντέλο (αν υπάρχει) μένει ως έχει και συνεχίζει να
+        # εξυπηρετεί τα requests· απλώς δεν αντικαθίσταται από ένα χαλασμένο.
+        print(f"[recommendations] {exc}")
+        return {"trained": False, "reason": str(exc), "n_interactions": n_positive}
 
     with _state.lock:
         _state.model = model
@@ -241,14 +275,19 @@ def get_recommendations(
     # Κρατάμε ΟΛΗ τη σειρά (όχι μόνο τα top_n), γιατί μερικά υψηλά
     # ranked events μπορεί να έχουν ήδη περάσει ή να μην είναι πλέον published
     # και θέλουμε τα επόμενα καλύτερα του μοντέλου, όχι αμέσως fallback.
-    ranked_ids = [idx_to_event[int(idx)] for idx in ranked]
-    ranked_ids = [eid for eid in ranked_ids if eid not in seen]
+    # Τα διαθέσιμα (μελλοντικά, published) events τα φέρνουμε με ένα απλό query
+    # χωρίς τεράστιο IN (...) με όλα τα ranked IDs (χιλιάδες με το dataset).
+    available = {e for (e,) in _upcoming_published(db.query(Event.eventID)).all()}
+    top_ids = []
+    for idx in ranked:
+        eid = idx_to_event[int(idx)]
+        if eid in available and eid not in seen:
+            top_ids.append(eid)
+            if len(top_ids) >= top_n:
+                break
 
-    valid = {
-        e.eventID: e
-        for e in _upcoming_published(db.query(Event).filter(Event.eventID.in_(ranked_ids))).all()
-    }
-    events = [valid[eid] for eid in ranked_ids if eid in valid][:top_n]
+    by_id = {e.eventID: e for e in db.query(Event).filter(Event.eventID.in_(top_ids)).all()}
+    events = [by_id[eid] for eid in top_ids if eid in by_id]
 
     # Αν το μοντέλο δεν έχει αρκετά υποψήφια (π.χ. events που δημιουργήθηκαν
     # μετά το τελευταίο training), γεμίζουμε τη διαφορά με fallback

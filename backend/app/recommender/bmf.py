@@ -9,10 +9,22 @@ scikit-learn/surprise/PyTorch), όπως απαιτεί η εκφώνηση (ε�
 
 Εκπαίδευση με Stochastic Gradient Descent πάνω σε observed (user, item,
 rating) triples -- ΔΕΝ χτίζεται ποτέ dense user x item matrix.
+
+Mini-batch SGD: αντί να ενημερώνουμε τα βάρη ένα δείγμα τη φορά (Python loop,
+πολύ αργό για δεκάδες χιλιάδες interactions), παίρνουμε `batch_size` δείγματα
+μαζί και κάνουμε ΤΙΣ ΙΔΙΕΣ ενημερώσεις με πράξεις πινάκων της NumPy. Με
+batch_size=1 είναι ακριβώς το κλασικό SGD.
 """
 
 from __future__ import annotations
+from typing import Callable, Optional
 import numpy as np
+
+
+class TrainingDivergedError(FloatingPointError):
+    """Η εκπαίδευση "εξερράγη": κάποιο βάρος έγινε NaN ή άπειρο (π.χ. πολύ
+    μεγάλο lr ή batch_size). Το μοντέλο είναι άχρηστο και δεν πρέπει να
+    χρησιμοποιηθεί."""
 
 
 class BiasedMatrixFactorization:
@@ -57,6 +69,8 @@ class BiasedMatrixFactorization:
         verbose: bool = True,
         patience: int | None = None,
         min_delta: float = 1e-4,
+        batch_size: int = 256,
+        negative_sampler: Optional[Callable[[np.random.Generator], tuple]] = None,
     ) -> list[dict]:
         """SGD training loop. Επιστρέφει per-epoch ιστορικό (χρήσιμο για
         το γράφημα σύγκλισης loss στην αναφορά σας).
@@ -74,15 +88,31 @@ class BiasedMatrixFactorization:
         (όχι τα τελευταία).
         min_delta: ελάχιστη ουσιαστική βελτίωση για να μετρήσει ως
         "πρόοδος" -- χωρίς αυτό, ασήμαντος αριθμητικός θόρυβος στο 4ο-5ο
-        δεκαδικό ψηφίο μπορεί να κρατάει το training ζωντανό άσκοπα."""
+        δεκαδικό ψηφίο μπορεί να κρατάει το training ζωντανό άσκοπα.
+
+        batch_size: πόσα δείγματα ενημερώνονται μαζί (βλ. docstring του module).
+        negative_sampler: αν δοθεί, καλείται σε ΚΑΘΕ epoch και επιστρέφει νέα
+        (users, items, ratings) "αρνητικά" δείγματα που προστίθενται στα
+        train_interactions. Έτσι το μοντέλο βλέπει διαφορετικά αρνητικά σε κάθε
+        epoch αντί να απομνημονεύει ένα σταθερό τυχαίο σύνολο."""
         reg_bias = reg if reg_bias is None else reg_bias
         reg_factors = reg if reg_factors is None else reg_factors
 
-        users, items, ratings = train_interactions
-        self.mu = float(ratings.mean())
-
-        n = len(ratings)
+        pos_users, pos_items, pos_ratings = train_interactions
         rng = np.random.default_rng(seed)
+
+        def epoch_data():
+            if negative_sampler is None:
+                return pos_users, pos_items, pos_ratings
+            nu, ni, nr = negative_sampler(rng)
+            return (
+                np.concatenate([pos_users, nu]),
+                np.concatenate([pos_items, ni]),
+                np.concatenate([pos_ratings, nr]),
+            )
+
+        users, items, ratings = epoch_data()
+        self.mu = float(ratings.mean())
         history = []
 
         best_val_rmse = float("inf")
@@ -90,26 +120,43 @@ class BiasedMatrixFactorization:
         epochs_without_improvement = 0
 
         for epoch in range(1, n_epochs + 1):
+            if epoch > 1:
+                users, items, ratings = epoch_data()
+            n = len(ratings)
             perm = rng.permutation(n)
             sq_err_sum = 0.0
 
-            for idx in perm:
-                u, i, r = int(users[idx]), int(items[idx]), ratings[idx]
+            for start in range(0, n, batch_size):
+                idx = perm[start:start + batch_size]
+                u, i, r = users[idx], items[idx], ratings[idx]
 
-                pred = self.mu + self.b_u[u] + self.b_i[i] + self.P[u] @ self.Q[i]
+                p_u = self.P[u]          # (batch, k) -- αντίγραφα, όχι views
+                q_i = self.Q[i]
+                pred = self.mu + self.b_u[u] + self.b_i[i] + np.sum(p_u * q_i, axis=1)
                 err = r - pred
-                sq_err_sum += err ** 2
+                sq_err_sum += float(err @ err)
 
-                # SGD updates με (πιθανώς ασύμμετρο) L2 regularization
-                b_u_old = self.b_u[u]
-                self.b_u[u] += lr * (err - reg_bias * b_u_old)
-                self.b_i[i] += lr * (err - reg_bias * self.b_i[i])
-
-                p_u_old = self.P[u].copy()
-                self.P[u] += lr * (err * self.Q[i] - reg_factors * p_u_old)
-                self.Q[i] += lr * (err * p_u_old - reg_factors * self.Q[i])
+                # Ίδιες SGD ενημερώσεις με το κλασικό SGD, για όλο το batch.
+                # np.add.at (αντί για +=) ώστε αν ο ίδιος user/item εμφανίζεται
+                # πολλές φορές στο batch, να αθροίζονται ΟΛΕΣ οι ενημερώσεις του.
+                np.add.at(self.b_u, u, lr * (err - reg_bias * self.b_u[u]))
+                np.add.at(self.b_i, i, lr * (err - reg_bias * self.b_i[i]))
+                np.add.at(self.P, u, lr * (err[:, None] * q_i - reg_factors * p_u))
+                np.add.at(self.Q, i, lr * (err[:, None] * p_u - reg_factors * q_i))
 
             train_rmse = float(np.sqrt(sq_err_sum / n))
+
+            # Δικλείδα ασφαλείας: αν τα βήματα του SGD βγουν πολύ μεγάλα, τα
+            # βάρη μεγαλώνουν ανεξέλεγκτα μέχρι να γίνουν άπειρο και μετά NaN,
+            # οπότε ΟΛΑ τα scores γίνονται NaN και οι προτάσεις άσχετες, χωρίς
+            # κανένα error. Σταματάμε αμέσως ώστε ο καλών να κρατήσει το
+            # προηγούμενο (σωστό) μοντέλο.
+            if not self._is_finite():
+                raise TrainingDivergedError(
+                    f"BMF training diverged at epoch {epoch} (NaN/inf weights); "
+                    f"try a smaller lr or batch_size"
+                )
+
             entry = {"epoch": epoch, "train_rmse": train_rmse}
 
             if val_interactions is not None:
@@ -153,6 +200,13 @@ class BiasedMatrixFactorization:
             self.mu, self.b_u, self.b_i, self.P, self.Q = best_state
 
         return history
+
+    def _is_finite(self) -> bool:
+        return bool(
+            np.isfinite(self.mu)
+            and np.isfinite(self.b_u).all() and np.isfinite(self.b_i).all()
+            and np.isfinite(self.P).all() and np.isfinite(self.Q).all()
+        )
 
     def save(self, path: str, **extra_arrays) -> None:
         np.savez(
