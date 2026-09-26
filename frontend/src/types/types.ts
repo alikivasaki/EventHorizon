@@ -19,11 +19,13 @@ export interface Event {
   startDateTime: string | null;
   endDateTime: string | null;
   capacity: number | null;
-  status: string | null;
+  status: EventStatus | null;
   description: string | null;
   // URLs φωτογραφιών (πίνακας eventMedia), η πρώτη είναι το εξώφυλλο. Σχετικά paths, π.χ. /images/events/x.svg
   media?: string[];
 }
+
+export type EventStatus = 'DRAFT' | 'PUBLISHED' | 'COMPLETED' | 'CANCELLED';
 
 export interface TicketType {
   ticketTypeID: string;
@@ -36,6 +38,9 @@ export interface TicketType {
 export interface EventDetail extends Event {
   categories: string[];
   ticketTypes: TicketType[];
+  /** Ο συνδεδεμένος χρήστης έχει κράτηση σε αυτή την εκδήλωση (τότε μπορεί να γράψει στον διοργανωτή) */
+  hasBooked: boolean;
+  organizerUsername: string | null;
 }
 
 export interface PaginatedEvents {
@@ -76,9 +81,9 @@ export interface RegisterPayload {
   password: string;
   name: string;
   surname: string;
-  vat?: string;
+  vat: string;
   email: string;
-  phone?: string;
+  phone: string;
   city: string;
   country: string;
   address?: string;
@@ -114,6 +119,7 @@ export interface AvailabilityResponse {
 // --- Προφίλ & Admin ---
 
 export interface UserProfile {
+  userID: string;
   username: string | null;
   vat: string | null;
   email: string;
@@ -160,3 +166,92 @@ export interface NewCategoryResponse {
   name: string;
   message: string;
 }
+
+// --- Μηνύματα (διοργανωτής <-> συμμετέχοντες με κράτηση) ---
+
+export type MessageBox = 'inbox' | 'sent';
+
+// GET /messages/inbox, /messages/sent, /messages/{id}
+export interface MessageItem {
+  messageID: string;
+  eventID: string;
+  eventTitle: string | null;
+  from_userID: string;
+  fromUsername: string | null;
+  to_userID: string;
+  toUsername: string | null;
+  text: string;
+  sentAt: string;
+  /** Στα εισερχόμενα: αν το έχω διαβάσει. Στα απεσταλμένα: αν το έχει διαβάσει ο παραλήπτης. */
+  isRead: boolean;
+}
+
+export interface SendMessagePayload {
+  eventID: string;
+  toUserID: string;
+  text: string;
+}
+
+// --- Διαχείριση εκδηλώσεων (διοργανωτής) ---
+
+// POST /events και PATCH /events/{id} (τα ονόματα ίδια με το EventCreate/EventUpdate του backend)
+export interface EventPayload {
+  title: string;
+  eventType: string;
+  venue: string;
+  address: string;
+  city: string;
+  country: string;
+  latitude: number | null;
+  longitude: number | null;
+  startDateTime: string;
+  endDateTime: string;
+  capacity: number;
+  description: string;
+  categoryIDs: string[];
+}
+
+// GET /events/{id}/ticket-types (ο διοργανωτής βλέπει και το συνολικό πλήθος, όχι μόνο τα διαθέσιμα)
+export interface TicketTypeAdmin {
+  ticketTypeID: string;
+  eventID: string | null;
+  name: string | null;
+  price: number | null;
+  quantity: number | null;
+  available: number | null;
+}
+
+export interface TicketTypePayload {
+  name: string;
+  price: number;
+  quantity: number;
+}
+
+export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED';
+
+// Κράτηση: μία για έναν τύπο εισιτηρίου και ένα πλήθος (Booking της εκφώνησης)
+export interface Booking {
+  bookingID: string;
+  userID: string;
+  eventID: string;
+  time: string;
+  status: BookingStatus;
+  totalCost: number;
+  ticketTypeID: string | null;
+  ticketTypeName: string | null;
+  numberOfTickets: number;
+  attendeeUsername: string | null;
+  eventTitle: string | null;
+  eventStartDateTime: string | null;
+  eventStatus: EventStatus | null;
+  eventOrganizerID: string | null;
+  eventOrganizerUsername: string | null;
+}
+
+export interface EventMedia {
+  mediaID: string;
+  url: string;
+  position: number;
+}
+
+export type ExportFormat = 'xml' | 'json';

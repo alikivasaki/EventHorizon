@@ -27,12 +27,13 @@ interface BodyRequestOptions {
   signal?: AbortSignal;
 }
 
-async function request<T>(
-  method: 'GET' | 'POST' | 'PATCH',
+// Στέλνει το αίτημα και πετάει ApiError αν η απάντηση δεν είναι 2xx
+async function fetchOk(
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
   path: string,
   { params, body, signal }: RequestOptions & { body?: BodyInit },
   contentType?: string
-): Promise<T> {
+): Promise<Response> {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params ?? {})) {
     if (value !== undefined && value !== '') query.set(key, String(value));
@@ -53,6 +54,18 @@ async function request<T>(
     const detail = typeof data?.detail === 'string' ? data.detail : response.statusText;
     throw new ApiError(response.status, detail, data?.detail);
   }
+  return response;
+}
+
+async function request<T>(
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  path: string,
+  options: RequestOptions & { body?: BodyInit },
+  contentType?: string
+): Promise<T> {
+  const response = await fetchOk(method, path, options, contentType);
+  // 204 No Content (π.χ. DELETE): δεν υπάρχει σώμα
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
 
@@ -68,6 +81,10 @@ export function apiPatchJson<T>(path: string, data: unknown, { signal }: BodyReq
   return request<T>('PATCH', path, { body: JSON.stringify(data), signal }, 'application/json');
 }
 
+export function apiDelete(path: string, { signal }: BodyRequestOptions = {}) {
+  return request<void>('DELETE', path, { signal });
+}
+
 // Για endpoints με OAuth2PasswordRequestForm (π.χ. /auth/login)
 export function apiPostForm<T>(
   path: string,
@@ -75,4 +92,17 @@ export function apiPostForm<T>(
   { signal }: BodyRequestOptions = {}
 ) {
   return request<T>('POST', path, { body: new URLSearchParams(fields), signal });
+}
+
+// Ανέβασμα αρχείων (multipart). Το Content-Type με το boundary το βάζει ο browser.
+export function apiPostFormData<T>(path: string, data: FormData, { signal }: BodyRequestOptions = {}) {
+  return request<T>('POST', path, { body: data, signal });
+}
+
+// Λήψη αρχείου (π.χ. export): επιστρέφει το περιεχόμενο και το όνομα από το Content-Disposition
+export async function apiGetFile(path: string, options: RequestOptions = {}) {
+  const response = await fetchOk('GET', path, options);
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? null;
+  return { blob: await response.blob(), filename };
 }

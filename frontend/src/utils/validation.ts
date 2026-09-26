@@ -60,6 +60,7 @@ export const REQUIRED_REGISTER_FIELDS = [
   'name',
   'surname',
   'email',
+  'phone',
   'vat',
   'country',
   'city',
@@ -79,10 +80,10 @@ export function validateEmail(value: string): string | undefined {
   if (!EMAIL_RE.test(email)) return 'Μη έγκυρη διεύθυνση email';
 }
 
-// Το τηλέφωνο είναι προαιρετικό. Αποθηκεύεται ως "<κωδικός χώρας> <αριθμός>", π.χ. "+30 6912345678"
+// Το τηλέφωνο είναι υποχρεωτικό. Αποθηκεύεται ως "<κωδικός χώρας> <αριθμός>", π.χ. "+30 6912345678"
 export function validatePhone(value: string, countryIso: string): string | undefined {
   const national = value.trim();
-  if (!national) return undefined;
+  if (!national) return REQUIRED;
   const digits = national.replace(/\D/g, '');
   if (!/^\d[\d\s-]*$/.test(national) || digits.length < 4 || digits.length > 14) {
     return 'Μη έγκυρο τηλέφωνο';

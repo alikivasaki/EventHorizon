@@ -30,6 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAuthenticated: token !== null,
         isProfileLoading,
         isAdmin: profile?.isAdmin === true,
+        userID: profile?.userID ?? null,
         login,
         logout,
       }}

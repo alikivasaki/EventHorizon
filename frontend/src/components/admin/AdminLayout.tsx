@@ -1,5 +1,5 @@
 import { NavLink, Navigate, Outlet } from 'react-router-dom';
-import { Shapes, Users, type LucideIcon } from 'lucide-react';
+import { FileDown, Shapes, Users, type LucideIcon } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/utils';
@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 const NAV_ITEMS: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
   { to: '/admin', label: 'Χρήστες', icon: Users, end: true },
   { to: '/admin/categories', label: 'Κατηγορίες', icon: Shapes },
+  { to: '/admin/export', label: 'Εξαγωγή', icon: FileDown },
 ];
 
 // Φρουρός + πλαίσιο του admin panel. Ο πραγματικός έλεγχος γίνεται στο backend (require_admin),
@@ -29,7 +30,7 @@ export function AdminLayout() {
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <div className="mb-6 space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Πίνακας διαχείρισης</h1>
-        <p className="text-muted-foreground">Διαχείριση χρηστών και κατηγοριών της πλατφόρμας.</p>
+        <p className="text-muted-foreground">Διαχείριση χρηστών και κατηγοριών, και εξαγωγή των εκδηλώσεων της πλατφόρμας.</p>
       </div>
 
       <nav aria-label="Διαχείριση" className="mb-6 flex gap-1 border-b">

@@ -1,11 +1,12 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, CalendarDays, ImageIcon, MapPin } from 'lucide-react';
-import { TicketTypesList } from '@/components/events/TicketTypesList';
+import { ArrowLeft, CalendarDays, ImageIcon, MapPin, MessageCircle } from 'lucide-react';
+import { BookingPanel } from '@/components/events/BookingPanel';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAsyncData } from '@/hooks/useAsyncData';
+import { useAuth } from '@/hooks/useAuth';
 import { ApiError } from '@/services/api';
 import { getEvent } from '@/services/eventService';
 import type { EventDetail } from '@/types/types';
@@ -17,9 +18,10 @@ const EventLocationMap = lazy(() =>
   import('@/components/map/EventLocationMap').then((m) => ({ default: m.EventLocationMap }))
 );
 
-// Οι μη δημοσιευμένες εκδηλώσεις τις βλέπει μόνο ο διοργανωτής/διαχειριστής
+// Ειδοποίηση για εκδηλώσεις που δεν είναι ενεργές (οι πρόχειρες φαίνονται μόνο στον διοργανωτή/διαχειριστή)
 const STATUS_NOTICES: Record<string, string> = {
   DRAFT: 'Πρόχειρη εκδήλωση: δεν είναι ακόμα ορατή στο κοινό.',
+  COMPLETED: 'Η εκδήλωση έχει ολοκληρωθεί.',
   CANCELLED: 'Η εκδήλωση ακυρώθηκε.',
 };
 
@@ -39,7 +41,16 @@ function EventBody({ event }: { event: EventDetail }) {
   const when = formatEventWhen(event.startDateTime, event.endDateTime);
   const address = formatEventAddress(event);
   const notice = event.status ? STATUS_NOTICES[event.status] : undefined;
-  const isBookable = event.status === 'PUBLISHED';
+  const { isAuthenticated, isProfileLoading, userID } = useAuth();
+  // Η επικοινωνία με τον διοργανωτή ανοίγει μετά την κράτηση (εκφώνηση, σημείο 10). Το justBooked καλύπτει
+  // την κράτηση που μόλις έγινε σε αυτή τη σελίδα, πριν ξαναφορτωθεί η εκδήλωση.
+  const [justBooked, setJustBooked] = useState(false);
+  const canContactOrganizer =
+    isAuthenticated &&
+    !isProfileLoading &&
+    event.organizerID !== null &&
+    userID !== event.organizerID &&
+    (event.hasBooked || justBooked);
   const hasLocation = event.latitude !== null && event.longitude !== null;
 
   return (
@@ -132,17 +143,17 @@ function EventBody({ event }: { event: EventDetail }) {
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <Card className="gap-4 p-4">
             <h2 className="text-lg font-semibold">Εισιτήρια</h2>
-            <TicketTypesList ticketTypes={event.ticketTypes} />
-            {isBookable && (
-              <div className="space-y-2">
-                {/* Το endpoint κράτησης δεν έχει υλοποιηθεί ακόμα στο backend */}
-                <Button size="lg" className="h-10 w-full" disabled>
-                  Κράτηση
-                </Button>
-                <p className="text-center text-xs text-muted-foreground">
-                  Οι κρατήσεις δεν είναι ακόμα διαθέσιμες.
-                </p>
-              </div>
+            <BookingPanel event={event} onBooked={() => setJustBooked(true)} />
+            {canContactOrganizer && (
+              <Button variant="outline" size="lg" className="h-10 w-full" asChild>
+                <Link
+                  to={`/messages/new/${encodeURIComponent(event.eventID)}/${encodeURIComponent(event.organizerID!)}`}
+                  state={{ eventTitle: event.title, username: event.organizerUsername }}
+                >
+                  <MessageCircle aria-hidden />
+                  Επικοινωνία με τον διοργανωτή
+                </Link>
+              </Button>
             )}
           </Card>
         </aside>

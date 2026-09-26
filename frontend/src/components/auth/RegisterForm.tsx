@@ -53,7 +53,7 @@ function toPayload(v: RegisterValues): RegisterPayload {
     vat: v.vat.trim(),
     email: v.email.trim(),
     // Αποθηκεύεται στο user.phone ως "<κωδικός χώρας> <αριθμός>", π.χ. "+30 6912345678"
-    phone: v.phone.trim() ? `${dialCodeOf(v.phoneCountry)} ${v.phone.trim()}` : undefined,
+    phone: `${dialCodeOf(v.phoneCountry)} ${v.phone.trim()}`,
     city: v.city.trim(),
     country: v.country.trim(),
     address: v.address.trim(),

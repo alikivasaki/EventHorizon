@@ -20,6 +20,7 @@ interface PhoneFieldProps {
   value: string;
   onChange?: ChangeEventHandler<HTMLInputElement>;
   error?: string;
+  required?: boolean;
 }
 
 // Τηλέφωνο με επιλογή κωδικού χώρας μπροστά. Στη βάση αποθηκεύεται ως "<κωδικός> <αριθμός>".
@@ -31,6 +32,7 @@ export function PhoneField({
   value,
   onChange,
   error,
+  required,
 }: PhoneFieldProps) {
   const id = useId();
   const dial = dialCodeOf(countryIso);
@@ -40,6 +42,11 @@ export function PhoneField({
       <Label htmlFor={id}>
         {label}
         {labelHint && <FieldHelp>{labelHint}</FieldHelp>}
+        {required && (
+          <span aria-hidden className="text-destructive">
+            *
+          </span>
+        )}
       </Label>
       <div className="flex gap-2">
         <Select value={countryIso} onValueChange={onCountryChange}>
@@ -63,6 +70,7 @@ export function PhoneField({
           id={id}
           name="phone"
           type="tel"
+          required={required}
           inputMode="tel"
           autoComplete="tel-national"
           value={value}

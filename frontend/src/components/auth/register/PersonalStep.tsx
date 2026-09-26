@@ -62,7 +62,7 @@ export function PersonalStep({
       />
       <PhoneField
         label="Τηλέφωνο επικοινωνίας"
-        labelHint="(προαιρετικό)"
+        required={field('phone').required}
         countryIso={values.phoneCountry}
         onCountryChange={onPhoneCountryChange}
         value={values.phone}
