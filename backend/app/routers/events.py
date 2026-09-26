@@ -119,6 +119,10 @@ class TicketTypeOut(BaseModel):
 class EventDetailOut(EventOut):
     categories: List[str] = []
     ticketTypes: List[TicketTypeOut] = []
+    # Ο συνδεδεμένος χρήστης έχει κράτηση σε αυτή την εκδήλωση; (μετά από κράτηση ανοίγει το messaging με τον διοργανωτή)
+    hasBooked: bool = False
+    # Το όνομα του διοργανωτή (Organizer της εκφώνησης), ώστε να φαίνεται σε ποιον γράφει ο χρήστης
+    organizerUsername: Optional[str] = None
 
 # Container για έναν σταθερό αριθμό event ανά σελίδα
 class PaginatedEvents(BaseModel):
@@ -265,10 +269,19 @@ def get_event_detail(
         .all()
     )
 
+    has_booked = current_user is not None and (
+        db.query(Booking.bookingID)
+        .filter(Booking.eventID == eventID, Booking.userID == current_user.userID)
+        .first()
+        is not None
+    )
+
     return EventDetailOut(
         **_with_media([event], db)[0].model_dump(),
         categories=category_names,
         ticketTypes=[TicketTypeOut.model_validate(t) for t in ticket_types],
+        hasBooked=has_booked,
+        organizerUsername=db.query(User.username).filter(User.userID == event.organizerID).scalar(),
     )
 
 # Δημιουργεί καινούργιο event
@@ -417,9 +430,14 @@ def publish_event(
     db.refresh(event)
     return _with_media([event], db)[0]
  
+# Προαιρετικό μήνυμα του διοργανωτή προς όσους έχουν κράτηση, μαζί με την ειδοποίηση ακύρωσης
+class CancelRequest(BaseModel):
+    message: Optional[str] = Field(default=None, max_length=1500)
+
 # cancel event
 @router.post("/{eventID}/cancel", response_model=EventOut)
 def cancel_event(
+    payload: Optional[CancelRequest] = None,
     event: Event = Depends(get_owned_event),
     db: Session = Depends(get_db),
 ):
@@ -439,13 +457,16 @@ def cancel_event(
         .distinct()
         .all()
     ]
+    notice = f"Η εκδήλωση «{event.title or 'χωρίς τίτλο'}» ακυρώθηκε από τον διοργανωτή."
+    if payload is not None and payload.message and payload.message.strip():
+        notice += "\n\n" + payload.message.strip()
     now = datetime.now()
     for user_id in attendee_ids:
         db.add(Message(
             eventID=event.eventID,
             from_userID=event.organizerID,
             to_userID=user_id,
-            text=f"Η εκδήλωση «{event.title or 'χωρίς τίτλο'}» ακυρώθηκε από τον διοργανωτή.",
+            text=notice,
             sentAt=now,
             isRead=False,
         ))

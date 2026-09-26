@@ -42,6 +42,10 @@ class BookingOut(BaseModel):
     numberOfTickets: int = 0
     attendeeUsername: Optional[str] = None
     eventTitle: Optional[str] = None
+    eventStartDateTime: Optional[datetime] = None
+    eventStatus: Optional[str] = None
+    eventOrganizerID: Optional[str] = None   # για σύνδεσμο "μήνυμα στον διοργανωτή" στη σελίδα των κρατήσεων μου
+    eventOrganizerUsername: Optional[str] = None
 
 
 def to_booking_out(bookings: List[Booking], db: Session) -> List[BookingOut]:
@@ -63,12 +67,12 @@ def to_booking_out(bookings: List[Booking], db: Session) -> List[BookingOut]:
         .filter(TicketType.ticketTypeID.in_({type_id for type_id, _ in tickets.values()}))
         .all()
     ) if tickets else {}
-    usernames = dict(
-        db.query(User.userID, User.username).filter(User.userID.in_({b.userID for b in bookings})).all()
-    )
-    event_titles = dict(
-        db.query(Event.eventID, Event.title).filter(Event.eventID.in_({b.eventID for b in bookings})).all()
-    )
+    events = {
+        e.eventID: e
+        for e in db.query(Event).filter(Event.eventID.in_({b.eventID for b in bookings})).all()
+    }
+    user_ids = {b.userID for b in bookings} | {e.organizerID for e in events.values()}
+    usernames = dict(db.query(User.userID, User.username).filter(User.userID.in_(user_ids)).all())
 
     result = []
     for b in bookings:
@@ -79,7 +83,11 @@ def to_booking_out(bookings: List[Booking], db: Session) -> List[BookingOut]:
                 "ticketTypeName": type_names.get(type_id),
                 "numberOfTickets": count,
                 "attendeeUsername": usernames.get(b.userID),
-                "eventTitle": event_titles.get(b.eventID),
+                "eventTitle": events[b.eventID].title if b.eventID in events else None,
+                "eventStartDateTime": events[b.eventID].startDateTime if b.eventID in events else None,
+                "eventStatus": events[b.eventID].status if b.eventID in events else None,
+                "eventOrganizerID": events[b.eventID].organizerID if b.eventID in events else None,
+                "eventOrganizerUsername": usernames.get(events[b.eventID].organizerID) if b.eventID in events else None,
             })
         )
     return result

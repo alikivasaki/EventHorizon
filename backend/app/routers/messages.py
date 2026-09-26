@@ -1,15 +1,20 @@
 """
-    Μηνύματα μεταξύ του διοργανωτή ενός event και των συμμετεχόντων του.
+    Messaging μεταξύ διοργανωτή και συμμετεχόντων (σημείο 10 της εκφώνησης).
 
-    Μια συζήτηση ορίζεται από το event και τον άλλο χρήστη (δεν έχει δικό της πίνακα).
+    - Η επικοινωνία επιτρέπεται ΜΟΝΟ μετά από κράτηση: ο ένας από τους δύο είναι ο διοργανωτής της
+      εκδήλωσης και ο άλλος έχει κάνει κράτηση σε αυτήν.
+    - Τα μηνύματα οργανώνονται σε καταλόγους Εισερχόμενα (/inbox) και Απεσταλμένα (/sent).
+    - Ένδειξη νέων μηνυμάτων: isRead ανά μήνυμα και /unread-count για το header.
+    - Οι χρήστες διαγράφουν μηνύματα από τους καταλόγους ΤΟΥΣ. Ο άλλος χρήστης δεν επηρεάζεται.
+      Όταν το έχουν διαγράψει και οι δύο, η γραμμή σβήνεται οριστικά.
+
     Permissions: JWT
 """
 from datetime import datetime
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict, field_validator
-from sqlalchemy import and_, or_
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from pydantic import BaseModel, field_validator
 from sqlalchemy.orm import Session
 
 from ..dependencies import get_db, get_current_user
@@ -21,7 +26,6 @@ from ..models.user import User
 
 router = APIRouter(prefix="/messages", tags=["messages"])
 
-STATUS_PUBLISHED = "PUBLISHED"
 MAX_TEXT_LENGTH = 2000
 
 
@@ -33,7 +37,7 @@ class MessageCreate(BaseModel):
     eventID: str
     text: str
     # Ο συμμετέχων γράφει πάντα στον διοργανωτή, οπότε το πεδίο είναι προαιρετικό γι' αυτόν.
-    # Ο διοργανωτής πρέπει να πει σε ποιον απαντά.
+    # Ο διοργανωτής πρέπει να πει σε ποιον γράφει.
     toUserID: Optional[str] = None
 
     @field_validator("text")
@@ -51,40 +55,16 @@ class MessageCreate(BaseModel):
 #   RESPONSES
 #-----------------------------------------------------------
 class MessageOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     messageID: str
     eventID: str
+    eventTitle: Optional[str] = None
     from_userID: str
+    fromUsername: Optional[str] = None
     to_userID: str
+    toUsername: Optional[str] = None
     text: str
     sentAt: datetime
     isRead: bool
-
-
-# Μια γραμμή του inbox: η τελευταία κίνηση μιας συζήτησης
-class ConversationOut(BaseModel):
-    eventID: str
-    eventTitle: Optional[str]
-    otherUserID: str
-    otherUsername: Optional[str]
-    iAmOrganizer: bool          # True: ο χρήστης είναι ο διοργανωτής του event, άρα ο άλλος είναι συμμετέχων
-    lastMessage: str
-    lastMessageAt: datetime
-    lastFromMe: bool
-    unreadCount: int
-
-
-# GET /messages/conversations/{eventID}/{otherUserID} RESPONSE
-class ThreadOut(BaseModel):
-    eventID: str
-    eventTitle: Optional[str]
-    otherUserID: str
-    otherUsername: Optional[str]
-    iAmOrganizer: bool
-    # Το isRead είναι όπως ήταν πριν ανοίξει η συζήτηση, ώστε το UI να ξεχωρίσει τα νέα.
-    # Στα δικά μου μηνύματα δείχνει αν τα έχει διαβάσει ο άλλος.
-    messages: List[MessageOut]
 
 
 class UnreadCountOut(BaseModel):
@@ -94,6 +74,32 @@ class UnreadCountOut(BaseModel):
 #-----------------------------------------------------------
 #   HELPERS
 #-----------------------------------------------------------
+def _to_out(messages: List[Message], db: Session) -> List[MessageOut]:
+    """Message (ORM) -> MessageOut, με ένα query ανά σχετικό πίνακα για όλα τα μηνύματα μαζί."""
+    if not messages:
+        return []
+    user_ids = {m.from_userID for m in messages} | {m.to_userID for m in messages}
+    usernames = dict(db.query(User.userID, User.username).filter(User.userID.in_(user_ids)).all())
+    titles = dict(
+        db.query(Event.eventID, Event.title).filter(Event.eventID.in_({m.eventID for m in messages})).all()
+    )
+    return [
+        MessageOut(
+            messageID=m.messageID,
+            eventID=m.eventID,
+            eventTitle=titles.get(m.eventID),
+            from_userID=m.from_userID,
+            fromUsername=usernames.get(m.from_userID),
+            to_userID=m.to_userID,
+            toUsername=usernames.get(m.to_userID),
+            text=m.text,
+            sentAt=m.sentAt,
+            isRead=m.isRead,
+        )
+        for m in messages
+    ]
+
+
 def _get_event_or_404(db: Session, eventID: str) -> Event:
     event = db.query(Event).filter(Event.eventID == eventID).first()
     if event is None:
@@ -117,41 +123,42 @@ def _has_booking(db: Session, eventID: str, userID: str) -> bool:
     )
 
 
-# Ποιος μπορεί να μιλήσει σε ποιον:
-#   - ο συμμετέχων στον διοργανωτή: αν το event είναι δημοσιευμένο (ερώτηση πριν την αγορά)
-#     ή αν έχει κάνει κράτηση (πχ ακυρωμένο event)
-#   - ο διοργανωτής σε όποιον έχει κάνει κράτηση ή του έχει ήδη γράψει για αυτό το event
-#   - κανένας άλλος συνδυασμός
+# Ποιος μπορεί να μιλήσει σε ποιον: ο διοργανωτής της εκδήλωσης και όσοι έχουν κάνει κράτηση σε αυτήν.
+# Μια κράτηση που σημάνθηκε CANCELLED (λόγω ακύρωσης της εκδήλωσης) μετράει, ώστε να μπορεί ο χρήστης να απαντήσει.
 def _check_can_message(db: Session, event: Event, sender: User, recipient: User) -> None:
     if sender.userID == recipient.userID:
         raise HTTPException(status_code=400, detail="You cannot message yourself")
 
     if sender.userID == event.organizerID:
-        has_booking = _has_booking(db, event.eventID, recipient.userID)
-        has_written = (
-            db.query(Message.messageID)
-            .filter(
-                Message.eventID == event.eventID,
-                Message.from_userID == recipient.userID,
-                Message.to_userID == sender.userID,
-            )
-            .first()
-            is not None
-        )
-        if not (has_booking or has_written):
+        if not _has_booking(db, event.eventID, recipient.userID):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="You can only message users who booked this event or wrote to you about it",
+                detail="You can only message users who have booked this event",
             )
     elif recipient.userID == event.organizerID:
-        # Τα μη δημοσιευμένα events δεν "υπάρχουν" για όσους δεν έχουν σχέση μαζί τους
-        if event.status != STATUS_PUBLISHED and not _has_booking(db, event.eventID, sender.userID):
-            raise HTTPException(status_code=404, detail="Event not found")
+        if not _has_booking(db, event.eventID, sender.userID):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You can message the organizer only after booking this event",
+            )
     else:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Messages are only allowed between the organizer of an event and its participants",
+            detail="Messages are only allowed between the organizer of an event and users who booked it",
         )
+
+
+# Το μήνυμα, αν ανήκει στον χρήστη (αποστολέας ή παραλήπτης) και δεν το έχει διαγράψει από τον κατάλογό του.
+# Διαφορετικά 404, ώστε να μη φαίνεται καν ότι υπάρχει.
+def _get_own_message(db: Session, messageID: str, user: User) -> Message:
+    message = db.query(Message).filter(Message.messageID == messageID).first()
+    visible = message is not None and (
+        (message.from_userID == user.userID and not message.deletedBySender)
+        or (message.to_userID == user.userID and not message.deletedByRecipient)
+    )
+    if not visible:
+        raise HTTPException(status_code=404, detail="Message not found")
+    return message
 
 
 #-----------------------------------------------------------
@@ -186,112 +193,40 @@ def send_message(
     db.add(message)
     db.commit()
     db.refresh(message)
-    return message
+    return _to_out([message], db)[0]
 
 
-# GET /messages/conversations   (inbox: η πιο πρόσφατη συζήτηση πρώτη)
-@router.get("/conversations", response_model=List[ConversationOut])
-def list_conversations(
+# GET /messages/inbox   (Εισερχόμενα, το νεότερο πρώτο, με isRead ανά μήνυμα)
+@router.get("/inbox", response_model=List[MessageOut])
+def inbox(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    me = current_user.userID
     messages = (
         db.query(Message)
-        .filter(or_(Message.from_userID == me, Message.to_userID == me))
+        .filter(Message.to_userID == current_user.userID, Message.deletedByRecipient == False)  # noqa: E712
         .order_by(Message.sentAt.desc())
         .all()
     )
-
-    # Κάθε συζήτηση = (event, ο άλλος χρήστης). Τα μηνύματα έρχονται νεότερο->παλαιότερο,
-    # άρα το πρώτο που βλέπουμε για κάθε κλειδί είναι το τελευταίο της συζήτησης.
-    threads: dict[tuple[str, str], dict] = {}
-    for m in messages:
-        other = m.to_userID if m.from_userID == me else m.from_userID
-        thread = threads.setdefault(
-            (m.eventID, other),
-            {"last": m, "unread": 0},
-        )
-        if m.to_userID == me and not m.isRead:
-            thread["unread"] += 1
-
-    event_ids = {event_id for event_id, _ in threads}
-    user_ids = {other for _, other in threads}
-    events = {
-        e.eventID: e
-        for e in db.query(Event).filter(Event.eventID.in_(event_ids)).all()
-    } if event_ids else {}
-    usernames = dict(
-        db.query(User.userID, User.username).filter(User.userID.in_(user_ids)).all()
-    ) if user_ids else {}
-
-    return [
-        ConversationOut(
-            eventID=event_id,
-            eventTitle=events[event_id].title if event_id in events else None,
-            otherUserID=other,
-            otherUsername=usernames.get(other),
-            iAmOrganizer=event_id in events and events[event_id].organizerID == me,
-            lastMessage=thread["last"].text,
-            lastMessageAt=thread["last"].sentAt,
-            lastFromMe=thread["last"].from_userID == me,
-            unreadCount=thread["unread"],
-        )
-        for (event_id, other), thread in threads.items()
-    ]
+    return _to_out(messages, db)
 
 
-# GET /messages/conversations/{eventID}/{otherUserID}
-# Επιστρέφει τη συζήτηση (παλαιότερο->νεότερο) και σημαίνει ως διαβασμένα τα μηνύματα που έλαβα.
-# Αν δεν υπάρχουν μηνύματα αλλά μπορώ να ξεκινήσω συζήτηση, επιστρέφει κενή λίστα.
-@router.get("/conversations/{eventID}/{otherUserID}", response_model=ThreadOut)
-def get_conversation(
-    eventID: str,
-    otherUserID: str,
+# GET /messages/sent   (Απεσταλμένα, το νεότερο πρώτο)
+@router.get("/sent", response_model=List[MessageOut])
+def sent(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    me = current_user.userID
-    event = _get_event_or_404(db, eventID)
-    other = _get_user_or_404(db, otherUserID)
-
     messages = (
         db.query(Message)
-        .filter(
-            Message.eventID == eventID,
-            or_(
-                and_(Message.from_userID == me, Message.to_userID == other.userID),
-                and_(Message.from_userID == other.userID, Message.to_userID == me),
-            ),
-        )
-        .order_by(Message.sentAt.asc())
+        .filter(Message.from_userID == current_user.userID, Message.deletedBySender == False)  # noqa: E712
+        .order_by(Message.sentAt.desc())
         .all()
     )
-    if not messages:
-        _check_can_message(db, event, current_user, other)
-
-    # Το response φτιάχνεται πριν το update, ώστε να κρατήσει το isRead όπως ήταν
-    thread = ThreadOut(
-        eventID=eventID,
-        eventTitle=event.title,
-        otherUserID=other.userID,
-        otherUsername=other.username,
-        iAmOrganizer=event.organizerID == me,
-        messages=[MessageOut.model_validate(m) for m in messages],
-    )
-
-    db.query(Message).filter(
-        Message.eventID == eventID,
-        Message.from_userID == other.userID,
-        Message.to_userID == me,
-        Message.isRead == False,  # noqa: E712
-    ).update({Message.isRead: True}, synchronize_session=False)
-    db.commit()
-
-    return thread
+    return _to_out(messages, db)
 
 
-# GET /messages/unread-count   (για το badge στο header)
+# GET /messages/unread-count   (ένδειξη νέων μηνυμάτων, για το header)
 @router.get("/unread-count", response_model=UnreadCountOut)
 def unread_count(
     current_user: User = Depends(get_current_user),
@@ -299,7 +234,58 @@ def unread_count(
 ):
     unread = (
         db.query(Message)
-        .filter(Message.to_userID == current_user.userID, Message.isRead == False)  # noqa: E712
+        .filter(
+            Message.to_userID == current_user.userID,
+            Message.isRead == False,  # noqa: E712
+            Message.deletedByRecipient == False,  # noqa: E712
+        )
         .count()
     )
     return UnreadCountOut(unread=unread)
+
+
+# GET /messages/{messageID}   (χωρίς παρενέργειες: δεν σημαίνει το μήνυμα ως διαβασμένο)
+@router.get("/{messageID}", response_model=MessageOut)
+def get_message(
+    messageID: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return _to_out([_get_own_message(db, messageID, current_user)], db)[0]
+
+
+# PATCH /messages/{messageID}/read   (μόνο ο παραλήπτης)
+@router.patch("/{messageID}/read", response_model=MessageOut)
+def mark_read(
+    messageID: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    message = _get_own_message(db, messageID, current_user)
+    if message.to_userID != current_user.userID:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the recipient can mark a message as read")
+    if not message.isRead:
+        message.isRead = True
+        db.commit()
+        db.refresh(message)
+    return _to_out([message], db)[0]
+
+
+# DELETE /messages/{messageID}   (διαγραφή από τον κατάλογο του χρήστη, Εισερχόμενα ή Απεσταλμένα)
+@router.delete("/{messageID}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_message(
+    messageID: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    message = _get_own_message(db, messageID, current_user)
+    if message.from_userID == current_user.userID:
+        message.deletedBySender = True
+    if message.to_userID == current_user.userID:
+        message.deletedByRecipient = True
+
+    # Όταν το έχουν διαγράψει και οι δύο πλευρές, δεν χρειάζεται να μείνει
+    if message.deletedBySender and message.deletedByRecipient:
+        db.delete(message)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
