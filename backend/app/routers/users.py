@@ -40,6 +40,7 @@ class editElement(BaseModel):
 class UserProfile(BaseModel):
     # model_config = ConfigDict(from_attributes=True)   #behaves like SQLAlchemy User model / όταν επιστρέφω αντικείμενο τέτοιας κλάσης δε χρειάζεται να το κάνω χειροκίνητα πεδίο-πεδίο
 
+    userID: str   #το frontend το χρειάζεται για να ξέρει ποια events/μηνύματα είναι δικά του
     username: str | None = None
     #πρέπει με κάποιο τρόπο να μπει και το password στο παιχνίδι
     vat: str | None = None
@@ -84,6 +85,7 @@ def myProfile(
     geo = geolocation_of(current_user)
 
     return UserProfile(
+        userID = current_user.userID,
         username = current_user.username,
         vat = current_user.vat,
         email = current_user.email,

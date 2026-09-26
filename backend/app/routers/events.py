@@ -402,10 +402,28 @@ def cancel_event(
     event: Event = Depends(get_owned_event),
     db: Session = Depends(get_db),
 ):
+    already_cancelled = event.status == STATUS_CANCELLED
     event.status = STATUS_CANCELLED
- 
-    # TODO: όταν υπάρχει το Message model, στείλε μήνυμα σε κάθε user που έχει booking σε αυτό το event
- 
+
+    # Ενημέρωση κάθε χρήστη που έχει booking (μία φορά, ακόμα κι αν το cancel ξανακληθεί)
+    if not already_cancelled:
+        attendee_ids = [
+            user_id for (user_id,) in db.query(Booking.userID)
+            .filter(Booking.eventID == event.eventID, Booking.userID != event.organizerID)
+            .distinct()
+            .all()
+        ]
+        now = datetime.now()
+        for user_id in attendee_ids:
+            db.add(Message(
+                eventID=event.eventID,
+                from_userID=event.organizerID,
+                to_userID=user_id,
+                text=f"Η εκδήλωση «{event.title or 'χωρίς τίτλο'}» ακυρώθηκε από τον διοργανωτή.",
+                sentAt=now,
+                isRead=False,
+            ))
+
     db.commit()
     db.refresh(event)
     return _with_media([event], db)[0]
