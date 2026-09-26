@@ -25,8 +25,8 @@ export default function EventCreate() {
       <div className="mb-6 space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Νέα εκδήλωση</h1>
         <p className="text-muted-foreground">
-          Συμπλήρωσε τα στοιχεία της εκδήλωσης. Στο επόμενο βήμα θα προσθέσεις τύπους εισιτηρίων και φωτογραφίες, και
-          μετά μπορείς να τη δημοσιεύσεις.
+          Συμπλήρωσε τα στοιχεία της εκδήλωσης και τους τύπους εισιτηρίων της. Στο επόμενο βήμα μπορείς να προσθέσεις
+          φωτογραφίες και να τη δημοσιεύσεις.
         </p>
       </div>
 
@@ -47,8 +47,9 @@ export default function EventCreate() {
             categories={categories}
             initialValues={EMPTY_EVENT_FORM}
             submitLabel="Δημιουργία εκδήλωσης"
-            onSubmit={async (payload) => {
-              const created = await createEvent(payload);
+            withTicketTypes
+            onSubmit={async (payload, ticketTypes) => {
+              const created = await createEvent({ ...payload, ticketTypes });
               navigate(`/manage/${encodeURIComponent(created.eventID)}`, { state: { created: true } });
             }}
           />

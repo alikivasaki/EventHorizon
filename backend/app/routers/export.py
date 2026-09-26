@@ -12,7 +12,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from ..dependencies import get_db, require_admin, sweep_finished_events
-from ..event_status import STATUS_DRAFT
 from ..models.booking import Booking
 from ..models.category import Category
 from ..models.event import Event
@@ -84,14 +83,11 @@ def _iso(value: Optional[datetime]) -> str:
     return value.strftime("%Y-%m-%dT%H:%M:%S") if value else ""
 
 
-def _load_events(db: Session, organizer: Optional[User], include_drafts: bool) -> List[Dict[str, Any]]:
+def _load_events(db: Session, organizer: Optional[User]) -> List[Dict[str, Any]]:
     """Οι εκδηλώσεις μαζί με όλα τα σχετικά δεδομένα (κατηγορίες, εισιτήρια, κρατήσεις, φωτογραφίες)."""
     query = db.query(Event)
     if organizer is not None:
         query = query.filter(Event.organizerID == organizer.userID)
-    if not include_drafts:
-        # Τα DRAFT δεν έχουν απαραίτητα κατηγορία/τύπο εισιτηρίου, άρα δεν θα ήταν έγκυρα ως προς το DTD
-        query = query.filter(Event.status != STATUS_DRAFT)
     events = query.order_by(Event.startDateTime.asc(), Event.eventID.asc()).all()
     if not events:
         return []
@@ -239,7 +235,6 @@ def export_events(
     export_format: Literal["xml", "json"] = Query("xml", alias="format"),
     scope: Literal["all", "user"] = "all",
     username: Optional[str] = Query(None, description="απαιτείται όταν scope=user"),
-    include_drafts: bool = Query(False, description="τα DRAFT δεν είναι απαραίτητα έγκυρα ως προς το DTD"),
     admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
@@ -251,7 +246,7 @@ def export_events(
         if organizer is None:
             raise HTTPException(status_code=404, detail="User not found")
 
-    events = _load_events(db, organizer, include_drafts)
+    events = _load_events(db, organizer)
 
     suffix = f"_{re.sub(r'[^A-Za-z0-9_.-]', '_', organizer.username)}" if organizer else ""
     filename = f"events{suffix}.{export_format}"

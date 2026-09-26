@@ -121,7 +121,7 @@ export function TicketTypesManager({ eventID, capacity, ticketTypes, editable, o
 
       {ticketTypes.length === 0 ? (
         <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-          Δεν έχεις ορίσει ακόμα τύπους εισιτηρίων. Χρειάζεται τουλάχιστον ένας για να δημοσιευτεί η εκδήλωση.
+          Δεν υπάρχουν τύποι εισιτηρίων. Κάθε εκδήλωση χρειάζεται τουλάχιστον έναν.
         </p>
       ) : (
         <div className="overflow-x-auto rounded-lg border">
@@ -179,8 +179,14 @@ export function TicketTypesManager({ eventID, capacity, ticketTypes, editable, o
                             size="icon"
                             variant="outline"
                             aria-label={`Διαγραφή ${t.name}`}
-                            title={sold(t) > 0 ? 'Έχει ήδη κρατήσεις, δεν μπορεί να διαγραφεί' : undefined}
-                            disabled={busy || sold(t) > 0}
+                            title={
+                              sold(t) > 0
+                                ? 'Έχει ήδη κρατήσεις, δεν μπορεί να διαγραφεί'
+                                : ticketTypes.length <= 1
+                                  ? 'Η εκδήλωση χρειάζεται τουλάχιστον έναν τύπο εισιτηρίου'
+                                  : undefined
+                            }
+                            disabled={busy || sold(t) > 0 || ticketTypes.length <= 1}
                             onClick={() => setDeleting(t)}
                           >
                             <Trash2 aria-hidden />

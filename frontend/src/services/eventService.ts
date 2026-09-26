@@ -1,5 +1,6 @@
 import type {
   Event,
+  EventCreatePayload,
   EventDetail,
   EventFilters,
   EventPayload,
@@ -22,7 +23,7 @@ export function getMyEvents(signal?: AbortSignal) {
   return apiGet<Event[]>('/events/mine', { signal });
 }
 
-export function createEvent(payload: EventPayload) {
+export function createEvent(payload: EventCreatePayload) {
   return apiPostJson<Event>('/events', payload);
 }
 

@@ -4,7 +4,7 @@ import math
 import uuid
 
 from fastapi import APIRouter, Depends, Query, HTTPException, status
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -13,7 +13,7 @@ from ..dependencies import (
 )
 from ..event_status import (
     EDITABLE_STATUSES, PUBLIC_STATUSES,
-    STATUS_CANCELLED, STATUS_COMPLETED, STATUS_DRAFT, STATUS_PUBLISHED,
+    STATUS_CANCELLED, STATUS_DRAFT, STATUS_PUBLISHED,
 )
 from ..uploads import remove_event_uploads
 from .booking import BookingOut, to_booking_out
@@ -43,6 +43,20 @@ def _validate_category_ids(category_ids: List[str], db: Session) -> None:
             detail=f"Unknown categoryID(s): {sorted(missing)}",
         )
 
+# Τύπος εισιτηρίου που ορίζεται μαζί με την εκδήλωση (TicketType του DTD)
+class TicketTypeIn(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    price: float = Field(ge=0)
+    quantity: int = Field(gt=0)
+
+    @field_validator("name")
+    @classmethod
+    def name_not_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("name must not be empty")
+        return value
+
 # Δεδομένα που αναμένονται κατά τη δημιουργία ενός event.
 class EventCreate(BaseModel):
     title: str
@@ -58,11 +72,21 @@ class EventCreate(BaseModel):
     capacity: int = Field(gt=0)   # υποχρεωτική (Capacity του DTD)
     description: Optional[str] = None
     categoryIDs: List[str] = Field(min_length=1)   # Category+ του DTD: τουλάχιστον μία κατηγορία
+    # Ο διοργανωτής ορίζει "έναν ή περισσότερους τύπους εισιτηρίων" μαζί με την εκδήλωση (TicketType+ του DTD)
+    ticketTypes: List[TicketTypeIn] = Field(min_length=1)
 
     @model_validator(mode="after")
     def end_after_start(self):
         if self.endDateTime <= self.startDateTime:
             raise ValueError("endDateTime must be after startDateTime")
+        return self
+
+    # Το άθροισμα των ποσοτήτων των τύπων εισιτηρίων δεν μπορεί να ξεπερνά τη συνολική χωρητικότητα
+    @model_validator(mode="after")
+    def tickets_fit_capacity(self):
+        total = sum(t.quantity for t in self.ticketTypes)
+        if total > self.capacity:
+            raise ValueError(f"ticket types add up to {total} tickets, more than the capacity ({self.capacity})")
         return self
 
 # Δεδομένα που αναμένονται κατά την ενημέρωση ενός συμβάντος
@@ -316,6 +340,17 @@ def create_event(
         _validate_category_ids(payload.categoryIDs, db)
         for category_id in set(payload.categoryIDs):
             db.add(EventCategory(eventID=event.eventID, categoryID=category_id))
+
+    # Οι τύποι εισιτηρίων δημιουργούνται στο ίδιο transaction με την εκδήλωση (αρχικά όλα διαθέσιμα)
+    for ticket_type in payload.ticketTypes:
+        db.add(TicketType(
+            ticketTypeID=str(uuid.uuid4()),
+            eventID=event.eventID,
+            name=ticket_type.name,
+            price=ticket_type.price,
+            quantity=ticket_type.quantity,
+            available=ticket_type.quantity,
+        ))
  
     db.commit()
     db.refresh(event)
@@ -376,18 +411,14 @@ def update_event(
     return _with_media([event], db)[0]
  
  
-# delete event άμα δεν είναι published
+# Διαγραφή εκδήλωσης. Η εκφώνηση την επιτρέπει "πριν από τη δημοσίευση ή, το αργότερο, πριν από την υποβολή της
+# πρώτης κράτησης": ο διοργανωτής μπορεί να διαγράψει (και δημοσιευμένη) εκδήλωση όσο δεν έχει καμία κράτηση.
+# Μόλις υπάρξει κράτηση, μένει μόνο η ακύρωση (οι κρατήσεις παραμένουν αποθηκευμένες).
 @router.delete("/{eventID}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_event(
     event: Event = Depends(get_owned_event),
     db: Session = Depends(get_db),
 ):
-    if event.status in (STATUS_PUBLISHED, STATUS_COMPLETED):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Cannot delete a published event",
-        )
- 
     has_bookings = db.query(Booking).filter(Booking.eventID == event.eventID).first()
     if has_bookings:
         raise HTTPException(

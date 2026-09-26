@@ -30,17 +30,15 @@ export interface ExportOptions {
   format: ExportFormat;
   /** Αν οριστεί, εξάγονται μόνο οι εκδηλώσεις αυτού του χρήστη */
   username?: string;
-  includeDrafts?: boolean;
 }
 
 // Εξαγωγή εκδηλώσεων σε XML (κατά το DTD της εκφώνησης) ή JSON
-export function exportEvents({ format, username, includeDrafts }: ExportOptions) {
+export function exportEvents({ format, username }: ExportOptions) {
   return apiGetFile('/admin/export/events', {
     params: {
       format,
       scope: username ? 'user' : 'all',
       username,
-      include_drafts: includeDrafts ? 'true' : undefined,
     },
   });
 }

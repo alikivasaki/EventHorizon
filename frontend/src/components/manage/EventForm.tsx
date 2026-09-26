@@ -1,20 +1,24 @@
 import { lazy, Suspense, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { CircleAlert, CircleCheck } from 'lucide-react';
+import { CircleAlert, CircleCheck, Plus, Trash2 } from 'lucide-react';
 import { FormField } from '@/components/auth/FormField';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import type { Category, PlaceResult } from '@/types/types';
+import type { Category, PlaceResult, TicketTypePayload } from '@/types/types';
 import { describeApiError } from '@/utils/apiErrors';
 import {
+  EMPTY_TICKET_TYPE,
   EVENT_MAX_LENGTH,
   EVENT_TYPE_SUGGESTIONS,
   toEventPayload,
+  toTicketTypePayloads,
   validateEventForm,
   type EventFormValues,
+  type TicketTypeDraft,
 } from '@/utils/eventForm';
 import type { EventPayload } from '@/types/types';
 import type { FieldErrors } from '@/utils/validation';
@@ -32,13 +36,22 @@ interface EventFormProps {
   submitLabel: string;
   /** Ακυρωμένη ή ολοκληρωμένη εκδήλωση: η φόρμα είναι μόνο για ανάγνωση */
   readOnly?: boolean;
-  onSubmit: (payload: EventPayload) => Promise<void>;
+  /** Δημιουργία: η φόρμα ζητά και τους τύπους εισιτηρίων (τουλάχιστον έναν) */
+  withTicketTypes?: boolean;
+  onSubmit: (payload: EventPayload, ticketTypes: TicketTypePayload[]) => Promise<void>;
 }
 
 // Φόρμα με τα πεδία του DTD της εκφώνησης (Title, Category+, EventType, Venue, Address, City, Country,
-// GeoLocation?, StartDateTime, EndDateTime, Capacity, Description). Οι τύποι εισιτηρίων και οι
-// φωτογραφίες (Media) προστίθενται στη σελίδα διαχείρισης, μόλις δημιουργηθεί η εκδήλωση.
-export function EventForm({ categories, initialValues, submitLabel, readOnly = false, onSubmit }: EventFormProps) {
+// GeoLocation?, StartDateTime, EndDateTime, Capacity, TicketTypes, Description). Στη δημιουργία η φόρμα
+// περιλαμβάνει και τους τύπους εισιτηρίων. Οι φωτογραφίες (Media) προστίθενται στη σελίδα διαχείρισης.
+export function EventForm({
+  categories,
+  initialValues,
+  submitLabel,
+  readOnly = false,
+  withTicketTypes = false,
+  onSubmit,
+}: EventFormProps) {
   const formRef = useRef<HTMLFormElement>(null);
   const [values, setValues] = useState<EventFormValues>(initialValues);
   const [errors, setErrors] = useState<Errors>({});
@@ -81,7 +94,7 @@ export function EventForm({ categories, initialValues, submitLabel, readOnly = f
     setFormError(null);
     setSaved(false);
 
-    const found = validateEventForm(values);
+    const found = validateEventForm(values, { requireTicketTypes: withTicketTypes });
     setErrors(found);
     if (Object.values(found).some(Boolean)) {
       requestAnimationFrame(() =>
@@ -92,7 +105,7 @@ export function EventForm({ categories, initialValues, submitLabel, readOnly = f
 
     setIsSubmitting(true);
     try {
-      await onSubmit(toEventPayload(values));
+      await onSubmit(toEventPayload(values), withTicketTypes ? toTicketTypePayloads(values) : []);
       setSaved(true);
     } catch (error) {
       setFormError(describeApiError(error));
@@ -101,9 +114,14 @@ export function EventForm({ categories, initialValues, submitLabel, readOnly = f
     }
   };
 
-  const field = (name: keyof EventFormValues) => ({
+  const changeTicketType = (index: number, patch: Partial<TicketTypeDraft>) =>
+    change({ ticketTypes: values.ticketTypes.map((t, i) => (i === index ? { ...t, ...patch } : t)) });
+
+  const allocated = values.ticketTypes.reduce((sum, t) => sum + (Number.isInteger(Number(t.quantity)) ? Number(t.quantity) : 0), 0);
+
+  const field = (name: Exclude<keyof EventFormValues, 'categoryIDs' | 'ticketTypes'>) => ({
     name,
-    value: values[name] as string,
+    value: values[name],
     onChange: handleChange,
     error: errors[name],
     required: true,
@@ -201,6 +219,80 @@ export function EventForm({ categories, initialValues, submitLabel, readOnly = f
         <FormField {...field('capacity')} label="Συνολική χωρητικότητα" type="number" min={1} step={1} inputMode="numeric" />
         <FormField {...field('startDateTime')} label="Έναρξη" type="datetime-local" />
         <FormField {...field('endDateTime')} label="Λήξη" type="datetime-local" />
+
+        {withTicketTypes && (
+          <fieldset className="space-y-3 sm:col-span-2">
+            <legend className="text-sm font-medium">
+              Τύποι εισιτηρίων <span aria-hidden className="text-destructive">*</span>
+            </legend>
+            <p className="text-sm text-muted-foreground">
+              Όρισε έναν ή περισσότερους τύπους, με τιμή και πλήθος. Το άθροισμα των εισιτηρίων δεν μπορεί να ξεπεράσει τη
+              συνολική χωρητικότητα.
+            </p>
+            <ul className="space-y-2">
+              {values.ticketTypes.map((t, index) => (
+                <li key={index} className="grid grid-cols-[1fr_auto] items-center gap-2 sm:grid-cols-[1fr_7rem_7rem_auto]">
+                  <Input
+                    aria-label={`Όνομα τύπου εισιτηρίου ${index + 1}`}
+                    aria-invalid={index === 0 && errors.ticketTypes ? true : undefined}
+                    placeholder="Όνομα (π.χ. Γενική είσοδος)"
+                    maxLength={255}
+                    className="h-10 col-span-1"
+                    value={t.name}
+                    onChange={(e) => changeTicketType(index, { name: e.target.value })}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="sm:order-last"
+                    aria-label={`Αφαίρεση τύπου εισιτηρίου ${index + 1}`}
+                    disabled={values.ticketTypes.length <= 1}
+                    onClick={() => change({ ticketTypes: values.ticketTypes.filter((_, i) => i !== index) })}
+                  >
+                    <Trash2 aria-hidden />
+                  </Button>
+                  <Input
+                    aria-label={`Τιμή τύπου εισιτηρίου ${index + 1} (€)`}
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    placeholder="Τιμή €"
+                    className="h-10"
+                    value={t.price}
+                    onChange={(e) => changeTicketType(index, { price: e.target.value })}
+                  />
+                  <Input
+                    aria-label={`Πλήθος τύπου εισιτηρίου ${index + 1}`}
+                    type="number"
+                    min={1}
+                    step={1}
+                    inputMode="numeric"
+                    placeholder="Πλήθος"
+                    className="h-10"
+                    value={t.quantity}
+                    onChange={(e) => changeTicketType(index, { quantity: e.target.value })}
+                  />
+                </li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Button type="button" variant="outline" onClick={() => change({ ticketTypes: [...values.ticketTypes, EMPTY_TICKET_TYPE] })}>
+                <Plus aria-hidden />
+                Προσθήκη τύπου εισιτηρίου
+              </Button>
+              <p className="text-sm text-muted-foreground">
+                Κατανεμημένα: <strong className="text-foreground">{allocated}</strong>
+                {values.capacity.trim() !== '' && <> από {values.capacity}</>}
+              </p>
+            </div>
+            {errors.ticketTypes && (
+              <p role="alert" className="text-sm text-destructive">
+                {errors.ticketTypes}
+              </p>
+            )}
+          </fieldset>
+        )}
 
         <div className="space-y-1.5 sm:col-span-2">
           <Label htmlFor="event-description">Περιγραφή</Label>

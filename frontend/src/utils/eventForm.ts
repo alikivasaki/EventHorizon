@@ -1,5 +1,14 @@
-import type { Category, EventDetail, EventPayload } from '@/types/types';
+import type { Category, EventDetail, EventPayload, TicketTypePayload } from '@/types/types';
 import type { FieldErrors } from './validation';
+
+// Ένας τύπος εισιτηρίου όπως τον γράφει ο χρήστης στη φόρμα δημιουργίας
+export interface TicketTypeDraft {
+  name: string;
+  price: string;
+  quantity: string;
+}
+
+export const EMPTY_TICKET_TYPE: TicketTypeDraft = { name: '', price: '', quantity: '' };
 
 // Τιμές της φόρμας εκδήλωσης. Όλα strings, όπως τα δίνουν τα inputs.
 export interface EventFormValues {
@@ -16,6 +25,8 @@ export interface EventFormValues {
   endDateTime: string;
   capacity: string;
   description: string;
+  /** Μόνο στη δημιουργία. Στην επεξεργασία οι τύποι εισιτηρίων αλλάζουν από τη σελίδα διαχείρισης. */
+  ticketTypes: TicketTypeDraft[];
 }
 
 export const EMPTY_EVENT_FORM: EventFormValues = {
@@ -32,6 +43,7 @@ export const EMPTY_EVENT_FORM: EventFormValues = {
   endDateTime: '',
   capacity: '',
   description: '',
+  ticketTypes: [EMPTY_TICKET_TYPE],
 };
 
 // Μέγιστα μήκη ίδια με τις στήλες της βάσης (app/models/event.py)
@@ -69,10 +81,14 @@ export function eventToFormValues(event: EventDetail, categories: Category[]): E
     endDateTime: toDateTimeLocal(event.endDateTime),
     capacity: event.capacity === null ? '' : String(event.capacity),
     description: event.description ?? '',
+    ticketTypes: [],
   };
 }
 
-export function validateEventForm(values: EventFormValues): FieldErrors<keyof EventFormValues> {
+export function validateEventForm(
+  values: EventFormValues,
+  { requireTicketTypes = false }: { requireTicketTypes?: boolean } = {}
+): FieldErrors<keyof EventFormValues> {
   const errors: FieldErrors<keyof EventFormValues> = {};
 
   for (const key of ['title', 'eventType', 'venue', 'address', 'city', 'country'] as const) {
@@ -89,6 +105,25 @@ export function validateEventForm(values: EventFormValues): FieldErrors<keyof Ev
   const capacity = Number(values.capacity);
   if (!values.capacity.trim()) errors.capacity = REQUIRED;
   else if (!Number.isInteger(capacity) || capacity < 1) errors.capacity = 'Δώσε έναν ακέραιο αριθμό από 1 και πάνω';
+
+  // Ο διοργανωτής ορίζει έναν ή περισσότερους τύπους εισιτηρίων, με άθροισμα ποσοτήτων έως τη χωρητικότητα
+  if (requireTicketTypes) {
+    const rows = values.ticketTypes;
+    const rowIsValid = (t: TicketTypeDraft) =>
+      t.name.trim() !== '' &&
+      t.price.trim() !== '' &&
+      Number(t.price) >= 0 &&
+      Number.isInteger(Number(t.quantity)) &&
+      Number(t.quantity) >= 1;
+    if (rows.length === 0) {
+      errors.ticketTypes = 'Πρόσθεσε τουλάχιστον έναν τύπο εισιτηρίου';
+    } else if (!rows.every(rowIsValid)) {
+      errors.ticketTypes = 'Κάθε τύπος εισιτηρίου χρειάζεται όνομα, τιμή 0 ή μεγαλύτερη και πλήθος από 1 και πάνω';
+    } else if (!errors.capacity) {
+      const total = rows.reduce((sum, t) => sum + Number(t.quantity), 0);
+      if (total > capacity) errors.ticketTypes = `Το άθροισμα των εισιτηρίων (${total}) ξεπερνά τη χωρητικότητα (${capacity})`;
+    }
+  }
 
   // Η γεωγραφική τοποθεσία είναι προαιρετική, αλλά αν δοθεί, δίνονται και τα δύο μέρη της
   const lat = values.latitude.trim();
@@ -117,4 +152,12 @@ export function toEventPayload(values: EventFormValues): EventPayload {
     description: values.description.trim(),
     categoryIDs: values.categoryIDs,
   };
+}
+
+export function toTicketTypePayloads(values: EventFormValues): TicketTypePayload[] {
+  return values.ticketTypes.map((t) => ({
+    name: t.name.trim(),
+    price: Number(t.price),
+    quantity: Number(t.quantity),
+  }));
 }

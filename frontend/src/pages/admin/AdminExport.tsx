@@ -20,7 +20,6 @@ export default function AdminExport() {
   const [format, setFormat] = useState<ExportFormat>('xml');
   const [onlyUser, setOnlyUser] = useState(false);
   const [username, setUsername] = useState('');
-  const [includeDrafts, setIncludeDrafts] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -33,7 +32,6 @@ export default function AdminExport() {
       const { blob, filename } = await exportEvents({
         format,
         username: onlyUser ? username.trim() : undefined,
-        includeDrafts,
       });
       // Λήψη μέσω προσωρινού link (το αίτημα χρειάζεται το token, οπότε δεν γίνεται με απλό href)
       const url = URL.createObjectURL(blob);
@@ -61,7 +59,7 @@ export default function AdminExport() {
       <div className="space-y-1">
         <h2 className="text-lg font-semibold">Εξαγωγή εκδηλώσεων</h2>
         <p className="text-sm text-muted-foreground">
-          Οι εκδηλώσεις εξάγονται μαζί με τους τύπους εισιτηρίων, τις κρατήσεις και τις φωτογραφίες τους.
+          Εξάγονται όλες οι εκδηλώσεις που έχουν δημιουργηθεί (και οι πρόχειρες), μαζί με τους τύπους εισιτηρίων, τις κρατήσεις και τις φωτογραφίες τους.
         </p>
       </div>
 
@@ -95,14 +93,6 @@ export default function AdminExport() {
           </div>
         )}
       </fieldset>
-
-      <label className="flex cursor-pointer items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-1 accent-primary" checked={includeDrafts} onChange={(e) => setIncludeDrafts(e.target.checked)} />
-        <span>
-          Συμπερίληψη πρόχειρων εκδηλώσεων
-          <span className="block text-muted-foreground">Μπορεί να μην είναι έγκυρες ως προς το DTD (δεν έχουν απαραίτητα εισιτήρια).</span>
-        </span>
-      </label>
 
       {message && (
         <Alert variant={message.ok ? 'default' : 'destructive'} role={message.ok ? 'status' : 'alert'}>

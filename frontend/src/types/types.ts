@@ -227,6 +227,11 @@ export interface TicketTypePayload {
   quantity: number;
 }
 
+// POST /events: η εκδήλωση δημιουργείται μαζί με τους τύπους εισιτηρίων της (τουλάχιστον έναν)
+export interface EventCreatePayload extends EventPayload {
+  ticketTypes: TicketTypePayload[];
+}
+
 export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED';
 
 // Κράτηση: μία για έναν τύπο εισιτηρίου και ένα πλήθος (Booking της εκφώνησης)

@@ -2,7 +2,7 @@ from typing import List, Optional
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -56,15 +56,15 @@ def _validate_capacity(
 
 
 class TicketTypeCreate(BaseModel):
-    name: str
-    price: float
-    quantity: int
+    name: str = Field(min_length=1, max_length=255)
+    price: float = Field(ge=0)
+    quantity: int = Field(gt=0)
 
 
 class TicketTypeUpdate(BaseModel):
-    name: Optional[str] = None
-    price: Optional[float] = None
-    quantity: Optional[int] = None
+    name: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    price: Optional[float] = Field(default=None, ge=0)
+    quantity: Optional[int] = Field(default=None, gt=0)
 
 
 class TicketTypeOut(BaseModel):
@@ -171,6 +171,14 @@ def delete_ticket_type(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Cannot delete a ticket type that already has bookings",
+        )
+
+    # Κάθε εκδήλωση έχει έναν ή περισσότερους τύπους εισιτηρίων (TicketType+ του DTD)
+    remaining = db.query(func.count(TicketType.ticketTypeID)).filter(TicketType.eventID == event.eventID).scalar() or 0
+    if remaining <= 1:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An event must keep at least one ticket type",
         )
 
     db.delete(ticket_type)

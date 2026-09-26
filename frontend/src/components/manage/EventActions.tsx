@@ -10,7 +10,8 @@ import type { EventDetail } from '@/types/types';
 interface EventActionsProps {
   event: EventDetail;
   ticketTypeCount: number;
-  bookingCount: number;
+  /** null όσο δεν έχουν φορτωθεί οι κρατήσεις */
+  bookingCount: number | null;
   onChanged: () => void;
   onDeleted: () => void;
 }
@@ -18,7 +19,7 @@ interface EventActionsProps {
 type Pending = 'publish' | 'cancel' | 'delete' | null;
 
 // Δημοσίευση, ακύρωση και διαγραφή, με τους κανόνες της εκφώνησης:
-//  - διαγραφή μόνο πριν τη δημοσίευση ή πριν την πρώτη κράτηση
+//  - διαγραφή πριν τη δημοσίευση ή, το αργότερο, πριν την πρώτη κράτηση (επιλογή του διοργανωτή, ποτέ αυτόματα)
 //  - ακύρωση μόνο για δημοσιευμένη εκδήλωση (status CANCELLED, τα δεδομένα μένουν)
 export function EventActions({ event, ticketTypeCount, bookingCount, onChanged, onDeleted }: EventActionsProps) {
   const [pending, setPending] = useState<Pending>(null);
@@ -31,7 +32,8 @@ export function EventActions({ event, ticketTypeCount, bookingCount, onChanged, 
   if (ticketTypeCount === 0) blockers.push('Πρόσθεσε τουλάχιστον έναν τύπο εισιτηρίου.');
   if (event.endDateTime && new Date(event.endDateTime) < new Date()) blockers.push('Η λήξη της εκδήλωσης είναι στο παρελθόν.');
 
-  const canDelete = status === 'DRAFT' || (status === 'CANCELLED' && bookingCount === 0);
+  // Διαγράφεται όσο δεν υπάρχει καμία κράτηση, σε οποιαδήποτε κατάσταση. Μετά, μόνο ακύρωση.
+  const canDelete = bookingCount === 0;
 
   return (
     <div className="space-y-3">
@@ -63,14 +65,16 @@ export function EventActions({ event, ticketTypeCount, bookingCount, onChanged, 
           ))}
         </ul>
       )}
-      {status === 'PUBLISHED' && (
+      {bookingCount !== null && bookingCount > 0 && (
         <p className="text-sm text-muted-foreground">
-          Η εκδήλωση είναι δημοσιευμένη και δεν μπορεί να διαγραφεί. Μπορείς να την ακυρώσεις.
+          Η εκδήλωση έχει κρατήσεις, οπότε δεν μπορεί να διαγραφεί.
+          {status === 'PUBLISHED' && ' Μπορείς να την ακυρώσεις.'} Οι κρατήσεις παραμένουν αποθηκευμένες για ιστορικούς λόγους.
         </p>
       )}
-      {status === 'CANCELLED' && bookingCount > 0 && (
+      {status === 'PUBLISHED' && bookingCount === 0 && (
         <p className="text-sm text-muted-foreground">
-          Οι κρατήσεις παραμένουν αποθηκευμένες για ιστορικούς λόγους, οπότε η εκδήλωση δεν διαγράφεται.
+          Η εκδήλωση δεν έχει ακόμα κρατήσεις, οπότε μπορείς να τη διαγράψεις. Μόλις γίνει η πρώτη κράτηση, θα μπορείς μόνο
+          να την ακυρώσεις.
         </p>
       )}
 
@@ -92,7 +96,7 @@ export function EventActions({ event, ticketTypeCount, bookingCount, onChanged, 
         description={
           <>
             Δεν θα επιτρέπονται νέες κρατήσεις και θα σταλεί ενημερωτικό μήνυμα σε όλους όσους έχουν κάνει
-            κράτηση{bookingCount > 0 ? ` (${bookingCount} κρατήσεις)` : ''}. Τα δεδομένα της εκδήλωσης
+            κράτηση{bookingCount ? ` (${bookingCount} κρατήσεις)` : ''}. Τα δεδομένα της εκδήλωσης
             παραμένουν αποθηκευμένα. <strong>Η ακύρωση δεν αναιρείται.</strong>
           </>
         }
@@ -124,7 +128,7 @@ export function EventActions({ event, ticketTypeCount, bookingCount, onChanged, 
         open={pending === 'delete'}
         onOpenChange={(open) => !open && setPending(null)}
         title="Διαγραφή εκδήλωσης"
-        description="Η εκδήλωση θα διαγραφεί οριστικά μαζί με τους τύπους εισιτηρίων και τις φωτογραφίες της."
+        description="Η εκδήλωση θα διαγραφεί οριστικά μαζί με τους τύπους εισιτηρίων και τις φωτογραφίες της. Δεν αναιρείται."
         confirmLabel="Διαγραφή"
         destructive
         onConfirm={async () => {

@@ -108,8 +108,8 @@ export default function EventManage() {
         <Alert role="status">
           <Info aria-hidden />
           <AlertDescription>
-            Η εκδήλωση δημιουργήθηκε ως πρόχειρη. Πρόσθεσε τουλάχιστον έναν τύπο εισιτηρίου (και προαιρετικά
-            φωτογραφίες) και μετά δημοσίευσέ τη από την ενότητα «Κατάσταση».
+            Η εκδήλωση δημιουργήθηκε ως πρόχειρη. Πρόσθεσε προαιρετικά φωτογραφίες και δημοσίευσέ τη από την
+            ενότητα «Κατάσταση» όταν είναι έτοιμη.
           </AlertDescription>
         </Alert>
       )}
@@ -125,7 +125,7 @@ export default function EventManage() {
         <EventActions
           event={data}
           ticketTypeCount={ticketTypes.data?.length ?? 0}
-          bookingCount={bookings.data?.length ?? 0}
+          bookingCount={bookings.data ? bookings.data.length : null}
           onChanged={reloadAll}
           onDeleted={() => navigate('/manage', { replace: true })}
         />
