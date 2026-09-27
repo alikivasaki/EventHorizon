@@ -24,7 +24,7 @@ from .booking import to_booking_out
 
 router = APIRouter(prefix="/admin/export", tags=["admin"])
 
-# Το DTD της εκφώνησης (σημείο 7α). Ενσωματώνεται στο XML ώστε το αρχείο να επικυρώνεται μόνο του.
+# Ενσωματώνεται στο XML ώστε το αρχείο να επικυρώνεται μόνο του.
 EVENTS_DTD = """<!ELEMENT Events (Event*)>
 <!ELEMENT Event (Title, Category+, EventType, Venue, Address, City,
 Country, GeoLocation?, StartDateTime, EndDateTime, Capacity,
@@ -84,7 +84,7 @@ def _iso(value: Optional[datetime]) -> str:
 
 
 def _load_events(db: Session, organizer: Optional[User]) -> List[Dict[str, Any]]:
-    """Οι εκδηλώσεις μαζί με όλα τα σχετικά δεδομένα (κατηγορίες, εισιτήρια, κρατήσεις, φωτογραφίες)."""
+    #Οι εκδηλώσεις μαζί με όλα τα σχετικά δεδομένα (κατηγορίες, εισιτήρια, κρατήσεις, φωτογραφίες)
     query = db.query(Event)
     if organizer is not None:
         query = query.filter(Event.organizerID == organizer.userID)
@@ -248,6 +248,7 @@ def export_events(
 
     events = _load_events(db, organizer)
 
+    # Καθαρισμός του username για ασφαλές filename
     suffix = f"_{re.sub(r'[^A-Za-z0-9_.-]', '_', organizer.username)}" if organizer else ""
     filename = f"events{suffix}.{export_format}"
     if export_format == "xml":
@@ -255,6 +256,7 @@ def export_events(
     else:
         content, media_type = build_json(events), "application/json; charset=utf-8"
 
+    # ο browser κατεβάζει το αρχείο αντί να προσπαθήσει να το εμφανίσει inline
     return Response(
         content=content,
         media_type=media_type,

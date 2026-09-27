@@ -1,38 +1,3 @@
-"""
-evaluate.py
-
-Offline αξιολόγηση και tuning του recommender πάνω στα δεδομένα της βάσης.
-
-Μέθοδος (leave-one-out holdout):
-    Για κάθε χρήστη με >= 3 θετικά interactions (booking ή view) κρύβουμε
-    τυχαία 2 από αυτά: ένα για VALIDATION και ένα για TEST. Εκπαιδεύουμε το
-    μοντέλο με τα υπόλοιπα και ελέγχουμε σε ποια θέση της κατάταξης βγαίνει
-    το κρυμμένο event, ανάμεσα σε όλα τα events που ο χρήστης δεν έχει δει.
-
-Μετρικές (για λίστα top-K, όπως τη βλέπει ο χρήστης στο "Για εσένα"):
-    HitRate@K  : % χρηστών για τους οποίους το κρυμμένο event είναι στις top-K
-    NDCG@K     : όπως το HitRate, αλλά "ανταμείβει" περισσότερο τις ψηλές θέσεις
-                 (θέση 1 -> 1.0, θέση 2 -> 0.63, θέση 3 -> 0.5, ...)
-    warm HR    : HitRate μόνο για τα κρυμμένα events που έχουν >= 1 interaction
-                 στο train. Ένα event χωρίς ΚΑΝΕΝΑ άλλο interaction (cold-start)
-                 δεν μπορεί να προταθεί από κανέναν collaborative αλγόριθμο,
-                 οπότε το warm HR δείχνει πόσο καλά δουλεύει το BMF εκεί που
-                 ΜΠΟΡΕΙ να δουλέψει.
-
-Tuning:
-    Random search σε συνδυασμούς υπερπαραμέτρων. Η ΕΠΙΛΟΓΗ γίνεται μόνο με
-    το validation set· το test set χρησιμοποιείται μόνο στο τέλος για την
-    τελική, αμερόληπτη μέτρηση (αλλιώς θα κάναμε "overfit" στο test).
-    Όλα επαναλαμβάνονται σε πολλά τυχαία splits και βγαίνει ο μέσος όρος,
-    γιατί με λίγους χρήστες ένα μόνο split έχει πολύ θόρυβο.
-
-Χρήση (από τον φάκελο backend/):
-    python -m app.recommender.evaluate            # αξιολόγηση των τωρινών TRAINING_PARAMS
-    python -m app.recommender.evaluate --dataset  # ... πάνω στο dataset της εκφώνησης (CSV)
-    python -m app.recommender.evaluate --tune     # αναζήτηση καλύτερων υπερπαραμέτρων
-    python -m app.recommender.evaluate --tune --trials 60 --splits 5 --k 10
-"""
-
 from __future__ import annotations
 
 import argparse

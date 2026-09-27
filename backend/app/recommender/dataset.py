@@ -1,21 +1,3 @@
-"""
-dataset.py
-
-Φόρτωση του dataset της εκφώνησης (e-class, φάκελος rel_event_csvs) σε μορφή
-"κρατήσεις" και "επισκέψεις", δηλαδή τα δύο σήματα που ζητά το ερώτημα 13.
-
-Αντιστοίχιση:
-    event_attendees.csv, status == "yes"      -> ΚΡΑΤΗΣΗ (ο χρήστης πήγε)
-    event_attendees.csv, status == "maybe"    -> ΕΠΙΣΚΕΨΗ (είδε και ενδιαφέρθηκε)
-    event_interest.csv (όχι not_interested)   -> ΕΠΙΣΚΕΨΗ (του εμφανίστηκε / το είδε)
-
-Αγνοούνται:
-    status == "invited"  : απλή πρόσκληση, δεν σημαίνει ότι ο χρήστης το είδε
-    status == "no", not_interested == 1 : ο χρήστης το απέρριψε ρητά, άρα δεν
-        είναι θετικό σήμα (επιστρέφονται χωριστά ως explicit_negatives)
-    γραμμές χωρίς user_id (η πλειονότητα του event_attendees.csv)
-"""
-
 from __future__ import annotations
 
 import csv

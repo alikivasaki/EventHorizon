@@ -18,7 +18,7 @@ router = APIRouter(prefix="/events/{eventID}/ticket-types", tags=["ticket-types"
 
 
 def _ensure_editable(event: Event) -> None:
-    """Ακυρωμένη ή ολοκληρωμένη εκδήλωση δεν αλλάζει πια εισιτήρια."""
+    # Ακυρωμένη ή ολοκληρωμένη εκδήλωση δεν αλλάζει πια εισιτήρια
     if event.status not in EDITABLE_STATUSES:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -27,10 +27,11 @@ def _ensure_editable(event: Event) -> None:
 
 
 def _sold_count(ticket_type_id: str, db: Session) -> int:
-    """Πόσα tickets έχουν ήδη εκδοθεί (άρα 'κλειδωμένα') για αυτό το ticket type."""
+    #Πόσα tickets έχουν ήδη εκδοθεί για αυτό το ticket type
     return db.query(Ticket).filter(Ticket.ticketTypeID == ticket_type_id).count()
 
 
+# άθροισμα όλων των ticket types ≤ Capacity
 def _validate_capacity(
     event: Event,
     new_quantity: int,
@@ -38,7 +39,7 @@ def _validate_capacity(
     exclude_ticket_type_id: Optional[str] = None,
 ) -> None:
     if event.capacity is None:
-        return  # δεν έχει οριστεί capacity -> δεν επιβάλλουμε το constraint
+        return  # άμα δεν έχει οριστεί capacity δεν επιβάλλουμε το constraint
 
     query = db.query(func.sum(TicketType.quantity)).filter(TicketType.eventID == event.eventID)
     if exclude_ticket_type_id is not None:
@@ -173,7 +174,7 @@ def delete_ticket_type(
             detail="Cannot delete a ticket type that already has bookings",
         )
 
-    # Κάθε εκδήλωση έχει έναν ή περισσότερους τύπους εισιτηρίων (TicketType+ του DTD)
+    # Κάθε εκδήλωση έχει έναν ή περισσότερους τύπους εισιτηρίων
     remaining = db.query(func.count(TicketType.ticketTypeID)).filter(TicketType.eventID == event.eventID).scalar() or 0
     if remaining <= 1:
         raise HTTPException(

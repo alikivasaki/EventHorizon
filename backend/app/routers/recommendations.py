@@ -15,7 +15,7 @@ from ..models.event import Event
 from ..models.booking import Booking
 from ..models.views import Views
 from ..recommender.bmf import BiasedMatrixFactorization, TrainingDivergedError
-from .events import EventOut, _with_media  # ίδιο response schema (με φωτογραφίες) με τα events endpoints
+from .events import EventOut, _with_media
 
 
 router = APIRouter(tags=["recommendations"])
@@ -26,11 +26,8 @@ NEGATIVE_RATING = 0.0
 MIN_INTERACTIONS_TO_TRAIN = 5  # κάτω από αυτό, δεν έχει νόημα MF
 RETRAIN_INTERVAL_SECONDS = 10 * 60  # περιοδικό retrain στο background
 
-# Υπερπαράμετροι του recommender. Επιλέχθηκαν με tuning πάνω στο dataset της
-# εκφώνησης (`python -m app.recommender.evaluate --dataset --tune ...`):
-# επιλογή με validation set, μέτρηση σε ξεχωριστό test set.
-# Αποτέλεσμα στο dataset (5 splits, test): HitRate@10 = 26.1% (39.3% στα events
-# που έχουν ιστορικό), έναντι 10.5% των "δημοφιλών events" και 0.1% της τύχης.
+# Υπερπαράμετροι του recommender
+# Επιλέχθηκαν με tuning πάνω στο dataset της εκφώνησης
 TRAINING_PARAMS = {
     "n_factors": 64,               # διαστάσεις των latent vectors P/Q
     "n_epochs": 100,               # περάσματα SGD πάνω στα δεδομένα
@@ -77,14 +74,7 @@ def _build_interactions(db: Session, view_rating: float = TRAINING_PARAMS["view_
 
 
 def _make_negative_sampler(users, items, n_items, negatives_per_positive):
-    """Επιστρέφει συνάρτηση που σε κάθε epoch διαλέγει, για κάθε θετικό
-    interaction του χρήστη, `negatives_per_positive` τυχαία events που ΔΕΝ
-    έχει δει/κλείσει, με rating 0.
 
-    Χωρίς αυτό όλα τα ratings είναι θετικά (1.0 / view_rating), οπότε το
-    μοντέλο μαθαίνει απλώς να προβλέπει ~1 για όλα και δεν ξεχωρίζει τις
-    προτιμήσεις κάθε χρήστη (implicit feedback: "δεν αλληλεπίδρασε" ≈
-    "μάλλον δεν ενδιαφέρεται")."""
     # Κάθε ζευγάρι (user, item) κωδικοποιείται σε έναν ακέραιο, ώστε ο έλεγχος
     # "είναι θετικό;" να γίνεται διανυσματικά με np.isin
     pos_keys = np.unique(users.astype(np.int64) * n_items + items)
@@ -106,10 +96,7 @@ def _make_negative_sampler(users, items, n_items, negatives_per_positive):
 
 
 def fit_model(rows, event_ids, params: dict, seed: int = 42):
-    """Εκπαιδεύει ένα BMF πάνω σε θετικά interactions (user, event, rating).
-    Κοινό για τον server (train_model) και το offline evaluation (evaluate.py),
-    ώστε να αξιολογείται ακριβώς ο ίδιος κώδικας που τρέχει στην παραγωγή.
-    Επιστρέφει (model, user_to_idx, event_to_idx)."""
+    # Εκπαιδεύει ένα BMF πάνω σε θετικά interactions (user, event, rating)
     user_ids = sorted({u for u, _, _ in rows})
     user_to_idx = {uid: idx for idx, uid in enumerate(user_ids)}
     event_to_idx = {eid: idx for idx, eid in enumerate(event_ids)}
@@ -185,8 +172,8 @@ def _train_model_locked(db: Session) -> dict:
 
 
 def _run_periodic_training(stop_event: threading.Event) -> None:
-    """Background loop: εκπαιδεύει αμέσως και μετά κάθε RETRAIN_INTERVAL_SECONDS.
-    Ανοίγει δικό του DB session κάθε φορά (τα sessions δεν μοιράζονται μεταξύ threads)."""
+    # Background loop: εκπαιδεύει αμέσως και μετά κάθε RETRAIN_INTERVAL_SECONDS
+    # Ανοίγει δικό του DB session κάθε φορά (τα sessions δεν μοιράζονται μεταξύ threads)
     while not stop_event.is_set():
         db = SessionLocal()
         try:
@@ -272,7 +259,7 @@ def get_recommendations(
     scores = model.predict_all_items(user_idx)
     ranked = np.argsort(-scores)
 
-    # Κρατάμε ΟΛΗ τη σειρά (όχι μόνο τα top_n), γιατί μερικά υψηλά
+    # Κρατάμε όλη τη σειρά (όχι μόνο τα top_n), γιατί μερικά υψηλά
     # ranked events μπορεί να έχουν ήδη περάσει ή να μην είναι πλέον published
     # και θέλουμε τα επόμενα καλύτερα του μοντέλου, όχι αμέσως fallback.
     # Τα διαθέσιμα (μελλοντικά, published) events τα φέρνουμε με ένα απλό query

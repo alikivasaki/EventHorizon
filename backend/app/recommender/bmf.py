@@ -1,21 +1,3 @@
-"""
-bmf.py
-
-Biased Matrix Factorization, υλοποιημένο εκ του μηδενός με NumPy (χωρίς
-scikit-learn/surprise/PyTorch), όπως απαιτεί η εκφώνηση (ερώτημα 13).
-
-Μοντέλο:
-    r_hat[u, i] = mu + b_u[u] + b_i[i] + P[u] . Q[i]
-
-Εκπαίδευση με Stochastic Gradient Descent πάνω σε observed (user, item,
-rating) triples -- ΔΕΝ χτίζεται ποτέ dense user x item matrix.
-
-Mini-batch SGD: αντί να ενημερώνουμε τα βάρη ένα δείγμα τη φορά (Python loop,
-πολύ αργό για δεκάδες χιλιάδες interactions), παίρνουμε `batch_size` δείγματα
-μαζί και κάνουμε ΤΙΣ ΙΔΙΕΣ ενημερώσεις με πράξεις πινάκων της NumPy. Με
-batch_size=1 είναι ακριβώς το κλασικό SGD.
-"""
-
 from __future__ import annotations
 from typing import Callable, Optional
 import numpy as np
