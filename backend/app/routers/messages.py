@@ -3,9 +3,11 @@
 
     - Η επικοινωνία επιτρέπεται ΜΟΝΟ μετά από κράτηση: ο ένας από τους δύο είναι ο διοργανωτής της
       εκδήλωσης και ο άλλος έχει κάνει κράτηση σε αυτήν.
-    - Τα μηνύματα οργανώνονται σε καταλόγους Εισερχόμενα (/inbox) και Απεσταλμένα (/sent).
+    - Μορφή chat: /conversations δίνει μια γραμμή ανά συζήτηση (εκδήλωση + άλλος χρήστης, με το
+      τελευταίο μήνυμα και το πλήθος αδιάβαστων), /thread/{eventID}/{otherUserID} δίνει όλη τη
+      συζήτηση σε σειρά και σημαίνει αυτόματα ως διαβασμένα τα εισερχόμενα μηνύματά της.
     - Ένδειξη νέων μηνυμάτων: isRead ανά μήνυμα και /unread-count για το header.
-    - Οι χρήστες διαγράφουν μηνύματα από τους καταλόγους ΤΟΥΣ. Ο άλλος χρήστης δεν επηρεάζεται.
+    - Οι χρήστες διαγράφουν μηνύματα από τη δική τους πλευρά της συζήτησης. Ο άλλος χρήστης δεν επηρεάζεται.
       Όταν το έχουν διαγράψει και οι δύο, η γραμμή σβήνεται οριστικά.
 
     Permissions: JWT
@@ -15,6 +17,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, field_validator
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from ..dependencies import get_db, get_current_user
@@ -71,18 +74,35 @@ class UnreadCountOut(BaseModel):
     unread: int
 
 
+# GET /messages/conversations: μια γραμμή ανά "συζήτηση" (εκδήλωση + άλλος χρήστης), σαν λίστα chat
+class ConversationOut(BaseModel):
+    eventID: str
+    eventTitle: Optional[str] = None
+    otherUserID: str
+    otherUsername: Optional[str] = None
+    lastText: str
+    lastSentAt: datetime
+    lastIsMine: bool
+    unread: int
+
+
 #-----------------------------------------------------------
 #   HELPERS
 #-----------------------------------------------------------
-def _to_out(messages: List[Message], db: Session) -> List[MessageOut]:
-    """Message (ORM) -> MessageOut, με ένα query ανά σχετικό πίνακα για όλα τα μηνύματα μαζί."""
+def _lookup_maps(messages: List[Message], db: Session) -> tuple[dict, dict]:
+    """Ένα query ανά σχετικό πίνακα (usernames, τίτλοι εκδηλώσεων) για όλα τα μηνύματα μαζί."""
     if not messages:
-        return []
+        return {}, {}
     user_ids = {m.from_userID for m in messages} | {m.to_userID for m in messages}
     usernames = dict(db.query(User.userID, User.username).filter(User.userID.in_(user_ids)).all())
     titles = dict(
         db.query(Event.eventID, Event.title).filter(Event.eventID.in_({m.eventID for m in messages})).all()
     )
+    return usernames, titles
+
+
+def _to_out(messages: List[Message], db: Session) -> List[MessageOut]:
+    usernames, titles = _lookup_maps(messages, db)
     return [
         MessageOut(
             messageID=m.messageID,
@@ -196,33 +216,91 @@ def send_message(
     return _to_out([message], db)[0]
 
 
-# GET /messages/inbox   (Εισερχόμενα, το νεότερο πρώτο, με isRead ανά μήνυμα)
-@router.get("/inbox", response_model=List[MessageOut])
-def inbox(
+# GET /messages/conversations   (λίστα "συζητήσεων", σαν εφαρμογή chat: μια γραμμή ανά εκδήλωση + άλλο χρήστη)
+@router.get("/conversations", response_model=List[ConversationOut])
+def conversations(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     messages = (
         db.query(Message)
-        .filter(Message.to_userID == current_user.userID, Message.deletedByRecipient == False)  # noqa: E712
+        .filter(
+            or_(
+                and_(Message.from_userID == current_user.userID, Message.deletedBySender == False),  # noqa: E712
+                and_(Message.to_userID == current_user.userID, Message.deletedByRecipient == False),  # noqa: E712
+            )
+        )
         .order_by(Message.sentAt.desc())
         .all()
     )
-    return _to_out(messages, db)
+    usernames, titles = _lookup_maps(messages, db)
+
+    # Ομαδοποίηση σε συζητήσεις (eventID, άλλος χρήστης). Επειδή τα μηνύματα είναι ήδη ταξινομημένα
+    # από το πιο πρόσφατο, το πρώτο μήνυμα που βλέπουμε για ένα κλειδί είναι και το τελευταίο της συζήτησης.
+    latest: dict[tuple[str, str], Message] = {}
+    unread_counts: dict[tuple[str, str], int] = {}
+    for m in messages:
+        other = m.to_userID if m.from_userID == current_user.userID else m.from_userID
+        key = (m.eventID, other)
+        latest.setdefault(key, m)
+        if m.to_userID == current_user.userID and not m.isRead:
+            unread_counts[key] = unread_counts.get(key, 0) + 1
+
+    result = [
+        ConversationOut(
+            eventID=event_id,
+            eventTitle=titles.get(event_id),
+            otherUserID=other,
+            otherUsername=usernames.get(other),
+            lastText=m.text,
+            lastSentAt=m.sentAt,
+            lastIsMine=m.from_userID == current_user.userID,
+            unread=unread_counts.get((event_id, other), 0),
+        )
+        for (event_id, other), m in latest.items()
+    ]
+    result.sort(key=lambda c: c.lastSentAt, reverse=True)
+    return result
 
 
-# GET /messages/sent   (Απεσταλμένα, το νεότερο πρώτο)
-@router.get("/sent", response_model=List[MessageOut])
-def sent(
+# GET /messages/thread/{eventID}/{otherUserID}   (όλη η συζήτηση με έναν χρήστη για μια εκδήλωση, σε σειρά chat)
+#
+# Το άνοιγμα μιας συζήτησης σημαίνει αυτόματα ως διαβασμένα όσα εισερχόμενα μηνύματα ήταν αδιάβαστα,
+# όπως σε κάθε εφαρμογή chat (δεν χρειάζεται ξεχωριστό PATCH /read ανά μήνυμα).
+@router.get("/thread/{eventID}/{otherUserID}", response_model=List[MessageOut])
+def thread(
+    eventID: str,
+    otherUserID: str,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     messages = (
         db.query(Message)
-        .filter(Message.from_userID == current_user.userID, Message.deletedBySender == False)  # noqa: E712
-        .order_by(Message.sentAt.desc())
+        .filter(
+            Message.eventID == eventID,
+            or_(
+                and_(
+                    Message.from_userID == current_user.userID,
+                    Message.to_userID == otherUserID,
+                    Message.deletedBySender == False,  # noqa: E712
+                ),
+                and_(
+                    Message.from_userID == otherUserID,
+                    Message.to_userID == current_user.userID,
+                    Message.deletedByRecipient == False,  # noqa: E712
+                ),
+            ),
+        )
+        .order_by(Message.sentAt.asc())
         .all()
     )
+
+    unread_incoming = [m for m in messages if m.to_userID == current_user.userID and not m.isRead]
+    for m in unread_incoming:
+        m.isRead = True
+    if unread_incoming:
+        db.commit()
+
     return _to_out(messages, db)
 
 
@@ -242,33 +320,6 @@ def unread_count(
         .count()
     )
     return UnreadCountOut(unread=unread)
-
-
-# GET /messages/{messageID}   (χωρίς παρενέργειες: δεν σημαίνει το μήνυμα ως διαβασμένο)
-@router.get("/{messageID}", response_model=MessageOut)
-def get_message(
-    messageID: str,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    return _to_out([_get_own_message(db, messageID, current_user)], db)[0]
-
-
-# PATCH /messages/{messageID}/read   (μόνο ο παραλήπτης)
-@router.patch("/{messageID}/read", response_model=MessageOut)
-def mark_read(
-    messageID: str,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    message = _get_own_message(db, messageID, current_user)
-    if message.to_userID != current_user.userID:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the recipient can mark a message as read")
-    if not message.isRead:
-        message.isRead = True
-        db.commit()
-        db.refresh(message)
-    return _to_out([message], db)[0]
 
 
 # DELETE /messages/{messageID}   (διαγραφή από τον κατάλογο του χρήστη, Εισερχόμενα ή Απεσταλμένα)
