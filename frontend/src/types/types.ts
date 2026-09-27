@@ -191,11 +191,9 @@ export interface NewCategoryResponse {
   message: string;
 }
 
-// --- Μηνύματα (διοργανωτής <-> συμμετέχοντες με κράτηση) ---
+// --- Μηνύματα (διοργανωτής <-> συμμετέχοντες με κράτηση), σε μορφή chat ---
 
-export type MessageBox = 'inbox' | 'sent';
-
-// GET /messages/inbox, /messages/sent, /messages/{id}
+// GET /messages/thread/{eventID}/{otherUserID}
 export interface MessageItem {
   messageID: string;
   eventID: string;
@@ -206,8 +204,22 @@ export interface MessageItem {
   toUsername: string | null;
   text: string;
   sentAt: string;
-  /** Στα εισερχόμενα: αν το έχω διαβάσει. Στα απεσταλμένα: αν το έχει διαβάσει ο παραλήπτης. */
+  /** Αν το έχει διαβάσει ο παραλήπτης (μόνο ενδιαφέρον για μηνύματα που έστειλα εγώ). */
   isRead: boolean;
+}
+
+// GET /messages/conversations: μια γραμμή ανά συζήτηση (εκδήλωση + άλλος χρήστης), σαν λίστα chat
+export interface ConversationItem {
+  eventID: string;
+  eventTitle: string | null;
+  otherUserID: string;
+  otherUsername: string | null;
+  lastText: string;
+  lastSentAt: string;
+  /** Αν το τελευταίο μήνυμα το έστειλα εγώ. */
+  lastIsMine: boolean;
+  /** Πλήθος αδιάβαστων εισερχόμενων σε αυτή τη συζήτηση. */
+  unread: number;
 }
 
 export interface SendMessagePayload {

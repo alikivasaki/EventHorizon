@@ -57,7 +57,7 @@ function BookingCard({ booking: b }: { booking: Booking }) {
           {b.eventOrganizerID && (
             <Button size="sm" variant="outline" asChild>
               <Link
-                to={`/messages/new/${encodeURIComponent(b.eventID)}/${encodeURIComponent(b.eventOrganizerID)}`}
+                to={`/messages/${encodeURIComponent(b.eventID)}/${encodeURIComponent(b.eventOrganizerID)}`}
                 state={{ eventTitle: b.eventTitle, username: b.eventOrganizerUsername }}
               >
                 <MessageSquare aria-hidden />

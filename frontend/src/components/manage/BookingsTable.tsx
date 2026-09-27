@@ -63,7 +63,7 @@ export function BookingsTable({ eventID, eventTitle, bookings }: { eventID: stri
                 <td className="px-3 py-2 text-right">
                   <Button size="sm" variant="ghost" asChild>
                     <Link
-                      to={`/messages/new/${encodeURIComponent(eventID)}/${encodeURIComponent(b.userID)}`}
+                      to={`/messages/${encodeURIComponent(eventID)}/${encodeURIComponent(b.userID)}`}
                       state={{ eventTitle, username: b.attendeeUsername }}
                     >
                       <MessageSquare aria-hidden />

@@ -147,7 +147,7 @@ function EventBody({ event }: { event: EventDetail }) {
             {canContactOrganizer && (
               <Button variant="outline" size="lg" className="h-10 w-full" asChild>
                 <Link
-                  to={`/messages/new/${encodeURIComponent(event.eventID)}/${encodeURIComponent(event.organizerID!)}`}
+                  to={`/messages/${encodeURIComponent(event.eventID)}/${encodeURIComponent(event.organizerID!)}`}
                   state={{ eventTitle: event.title, username: event.organizerUsername }}
                 >
                   <MessageCircle aria-hidden />

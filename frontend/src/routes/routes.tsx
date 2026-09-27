@@ -12,8 +12,7 @@ import EventCreate from '@/pages/manage/EventCreate';
 import EventManage from '@/pages/manage/EventManage';
 import Login from '@/pages/Login';
 import MyEvents from '@/pages/manage/MyEvents';
-import MessageCompose from '@/pages/MessageCompose';
-import MessageDetail from '@/pages/MessageDetail';
+import MessageThread from '@/pages/MessageThread';
 import Messages from '@/pages/Messages';
 import MyBookings from '@/pages/MyBookings';
 import Profile from '@/pages/Profile';
@@ -41,8 +40,7 @@ export function AppRoutes() {
           <Route path="manage/new" element={<EventCreate />} />
           <Route path="manage/:eventID" element={<EventManage />} />
           <Route path="messages" element={<Messages />} />
-          <Route path="messages/new/:eventID/:userID" element={<MessageCompose />} />
-          <Route path="messages/:messageID" element={<MessageDetail />} />
+          <Route path="messages/:eventID/:otherUserID" element={<MessageThread />} />
         </Route>
         <Route path="events" element={<Events />} />
         <Route path="events/:eventID" element={<EventDetails />} />

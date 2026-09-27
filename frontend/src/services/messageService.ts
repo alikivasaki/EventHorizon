@@ -1,20 +1,20 @@
-import type { MessageBox, MessageItem, SendMessagePayload } from '@/types/types';
-import { apiDelete, apiGet, apiPatchJson, apiPostJson } from './api';
+import type { ConversationItem, MessageItem, SendMessagePayload } from '@/types/types';
+import { apiDelete, apiGet, apiPostJson } from './api';
 
 const messagePath = (messageID: string) => `/messages/${encodeURIComponent(messageID)}`;
 
-// Καταλόγοι Εισερχόμενα (inbox) και Απεσταλμένα (sent), το νεότερο πρώτο
-export function getMessages(box: MessageBox, signal?: AbortSignal) {
-  return apiGet<MessageItem[]>(`/messages/${box}`, { signal });
+// Λίστα συζητήσεων (μια ανά εκδήλωση + άλλο χρήστη), το πιο πρόσφατο πρώτο
+export function getConversations(signal?: AbortSignal) {
+  return apiGet<ConversationItem[]>('/messages/conversations', { signal });
 }
 
-export function getMessage(messageID: string, signal?: AbortSignal) {
-  return apiGet<MessageItem>(messagePath(messageID), { signal });
-}
-
-// Μόνο ο παραλήπτης μπορεί να σημάνει ένα μήνυμα ως διαβασμένο
-export function markMessageRead(messageID: string) {
-  return apiPatchJson<MessageItem>(`${messagePath(messageID)}/read`, {});
+// Όλη η συζήτηση με έναν χρήστη για μια εκδήλωση, σε σειρά chat (παλιότερο -> νεότερο).
+// Το άνοιγμά της σημαίνει αυτόματα ως διαβασμένα τα εισερχόμενα μηνύματα.
+export function getThread(eventID: string, otherUserID: string, signal?: AbortSignal) {
+  return apiGet<MessageItem[]>(
+    `/messages/thread/${encodeURIComponent(eventID)}/${encodeURIComponent(otherUserID)}`,
+    { signal }
+  );
 }
 
 // Διαγραφή από τον δικό μου κατάλογο (ο άλλος χρήστης το κρατά)
